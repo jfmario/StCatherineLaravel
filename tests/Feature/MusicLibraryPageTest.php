@@ -430,3 +430,89 @@ test('the edit button is only shown to managers', function () {
     $this->actingAs(choirUser());
     entryComponent($entry)->call('toggle')->assertSee('Edit entry');
 });
+
+function managerUser(): User
+{
+    return User::factory()->create()->assignRole(RoleName::Choir);
+}
+
+test('a manager can edit and delete a book', function () {
+    $book = MusicLibraryBook::factory()->create();
+    MusicLibraryChapter::factory()->for($book, 'book')->create();
+
+    $this->actingAs(managerUser());
+
+    Livewire::test('music-library.book', ['bookId' => $book->id, 'name' => $book->name, 'sortKey' => $book->sort_key])
+        ->call('edit')
+        ->assertSet('editName', $book->name)
+        ->set('editName', 'Renamed')
+        ->set('editSortKey', 'zz')
+        ->call('updateBook')
+        ->assertHasNoErrors()
+        ->assertSet('name', 'Renamed')
+        ->call('deleteBook')
+        ->assertDispatched('book-deleted');
+
+    expect(MusicLibraryBook::count())->toBe(0)
+        ->and(MusicLibraryChapter::count())->toBe(0);
+});
+
+test('a manager can edit and delete a chapter', function () {
+    $chapter = MusicLibraryChapter::factory()->create();
+    MusicLibraryEntry::factory()->for($chapter, 'chapter')->create();
+
+    $this->actingAs(managerUser());
+
+    Livewire::test('music-library.chapter', ['chapterId' => $chapter->id, 'name' => $chapter->name, 'sortKey' => $chapter->sort_key])
+        ->call('edit')
+        ->set('editName', 'Renamed')
+        ->set('editSortKey', 'zz')
+        ->call('updateChapter')
+        ->assertHasNoErrors()
+        ->assertSet('name', 'Renamed')
+        ->call('deleteChapter')
+        ->assertDispatched('chapter-deleted');
+
+    expect(MusicLibraryChapter::count())->toBe(0)
+        ->and(MusicLibraryEntry::count())->toBe(0);
+});
+
+test('book and chapter edit forms validate input', function () {
+    $chapter = MusicLibraryChapter::factory()->create();
+    $this->actingAs(managerUser());
+
+    Livewire::test('music-library.book', ['bookId' => $chapter->music_library_book_id, 'name' => 'B', 'sortKey' => 'b'])
+        ->set('editName', '')
+        ->call('updateBook')
+        ->assertHasErrors(['editName', 'editSortKey']);
+
+    Livewire::test('music-library.chapter', ['chapterId' => $chapter->id, 'name' => 'C', 'sortKey' => 'c'])
+        ->set('editName', '')
+        ->call('updateChapter')
+        ->assertHasErrors(['editName', 'editSortKey']);
+});
+
+test('editing and deleting books and chapters requires the manage permission', function (?User $user) {
+    $chapter = MusicLibraryChapter::factory()->create();
+    $book = $chapter->book;
+
+    if ($user) {
+        $this->actingAs($user);
+    }
+
+    $bookComponent = fn () => Livewire::test('music-library.book', ['bookId' => $book->id, 'name' => 'B', 'sortKey' => '']);
+    $chapterComponent = fn () => Livewire::test('music-library.chapter', ['chapterId' => $chapter->id, 'name' => 'C', 'sortKey' => '']);
+
+    $bookComponent()->call('edit')->assertForbidden();
+    $bookComponent()->call('updateBook')->assertForbidden();
+    $bookComponent()->call('deleteBook')->assertForbidden();
+    $chapterComponent()->call('edit')->assertForbidden();
+    $chapterComponent()->call('updateChapter')->assertForbidden();
+    $chapterComponent()->call('deleteChapter')->assertForbidden();
+
+    expect(MusicLibraryChapter::count())->toBe(1)
+        ->and(MusicLibraryBook::count())->toBe(1);
+})->with([
+    'guest' => fn () => null,
+    'editor' => fn () => User::factory()->create()->assignRole(RoleName::Editor),
+]);

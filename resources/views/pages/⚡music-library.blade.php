@@ -6,6 +6,7 @@ use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -23,6 +24,15 @@ new #[Layout('layouts::site')] #[Title('Music Library')] class extends Component
     public function books(): Collection
     {
         return MusicLibraryBook::query()->orderBy('sort_key')->orderBy('name')->get(['id', 'name', 'sort_key']);
+    }
+
+    /**
+     * Refresh the book list after a book is deleted.
+     */
+    #[On('book-deleted')]
+    public function refreshBooks(): void
+    {
+        unset($this->books);
     }
 
     /**

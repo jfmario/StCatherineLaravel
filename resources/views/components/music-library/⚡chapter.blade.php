@@ -17,6 +17,10 @@ new class extends Component {
     public string $sortKey;
     public bool $open = false;
 
+    public string $editName = '';
+    public string $editSortKey = '';
+    public string $editDescription = '';
+
     /** @var array<string, mixed> */
     public array $form = [];
 
@@ -48,6 +52,65 @@ new class extends Component {
     public function toggle(): void
     {
         $this->open = ! $this->open;
+    }
+
+    /**
+     * Load the chapter into the form and open the edit modal.
+     */
+    public function edit(): void
+    {
+        $this->authorizeManageMusicLibrary();
+
+        $chapter = MusicLibraryChapter::findOrFail($this->chapterId);
+
+        $this->editName = $chapter->name;
+        $this->editSortKey = $chapter->sort_key;
+        $this->editDescription = $chapter->description ?? '';
+        $this->resetValidation();
+
+        Flux::modal('edit-chapter-'.$this->chapterId)->show();
+    }
+
+    /**
+     * Save changes to the chapter.
+     */
+    public function updateChapter(): void
+    {
+        $this->authorizeManageMusicLibrary();
+
+        $validated = $this->validate([
+            'editName' => ['required', 'string', 'max:255'],
+            'editSortKey' => ['required', 'string', 'max:255'],
+            'editDescription' => ['nullable', 'string'],
+        ]);
+
+        $chapter = MusicLibraryChapter::findOrFail($this->chapterId);
+        $chapter->update([
+            'name' => $validated['editName'],
+            'sort_key' => $validated['editSortKey'],
+            'description' => $validated['editDescription'] ?: null,
+        ]);
+
+        $this->name = $chapter->name;
+        $this->sortKey = $chapter->sort_key;
+
+        Flux::modal('edit-chapter-'.$this->chapterId)->close();
+        Flux::toast(variant: 'success', text: __('Chapter updated.'));
+    }
+
+    /**
+     * Delete the chapter along with its entries.
+     */
+    public function deleteChapter(): void
+    {
+        $this->authorizeManageMusicLibrary();
+
+        MusicLibraryChapter::findOrFail($this->chapterId)->delete();
+
+        Flux::modal('delete-chapter-'.$this->chapterId)->close();
+        Flux::toast(variant: 'success', text: __('Chapter deleted.'));
+
+        $this->dispatch('chapter-deleted');
     }
 
     /**
@@ -85,8 +148,43 @@ new class extends Component {
         </flux:heading>
         @can(PermissionName::ManageMusicLibrary->value)
             <flux:text size="sm" class="font-mono opacity-60">{{ $sortKey }}</flux:text>
+            <flux:button size="xs" variant="ghost" icon="pencil-square" wire:click="edit" aria-label="Edit chapter" />
+            <flux:modal.trigger :name="'delete-chapter-'.$chapterId">
+                <flux:button size="xs" variant="ghost" icon="trash" aria-label="Delete chapter" />
+            </flux:modal.trigger>
         @endcan
     </div>
+
+    @can(PermissionName::ManageMusicLibrary->value)
+        <flux:modal :name="'edit-chapter-'.$chapterId" class="md:w-96">
+            <form wire:submit="updateChapter" class="space-y-6">
+                <flux:heading size="lg">Edit {{ $name }}</flux:heading>
+                <flux:input wire:model="editName" label="Name" required />
+                <flux:input wire:model="editSortKey" label="Sort key" required />
+                <flux:textarea wire:model="editDescription" label="Description" />
+                <div class="flex">
+                    <flux:spacer />
+                    <flux:button type="submit" variant="primary">Save</flux:button>
+                </div>
+            </form>
+        </flux:modal>
+
+        <flux:modal :name="'delete-chapter-'.$chapterId" class="md:w-96">
+            <div class="space-y-6">
+                <div>
+                    <flux:heading size="lg">Delete {{ $name }}?</flux:heading>
+                    <flux:text class="mt-2">This permanently deletes the chapter and all of its entries. This cannot be undone.</flux:text>
+                </div>
+                <div class="flex gap-2">
+                    <flux:spacer />
+                    <flux:modal.close>
+                        <flux:button variant="ghost">Cancel</flux:button>
+                    </flux:modal.close>
+                    <flux:button variant="danger" wire:click="deleteChapter">Delete chapter</flux:button>
+                </div>
+            </div>
+        </flux:modal>
+    @endcan
 
     @if ($open)
         <div class="mt-1 ml-6 space-y-1">

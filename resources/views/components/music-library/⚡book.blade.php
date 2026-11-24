@@ -6,6 +6,7 @@ use App\Models\MusicLibraryChapter;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 new class extends Component {
@@ -17,6 +18,10 @@ new class extends Component {
     public string $chapterName = '';
     public string $chapterSortKey = '';
     public string $chapterDescription = '';
+
+    public string $editName = '';
+    public string $editSortKey = '';
+    public string $editDescription = '';
 
     /**
      * Chapters are only queried once the book is open.
@@ -39,6 +44,79 @@ new class extends Component {
     public function toggle(): void
     {
         $this->open = ! $this->open;
+    }
+
+    /**
+     * Refresh the chapter list after a chapter is deleted.
+     */
+    #[On('chapter-deleted')]
+    public function refreshChapters(): void
+    {
+        unset($this->chapters);
+    }
+
+    /**
+     * Load the book into the form and open the edit modal.
+     */
+    public function edit(): void
+    {
+        $this->authorizeManage();
+
+        $book = MusicLibraryBook::findOrFail($this->bookId);
+
+        $this->editName = $book->name;
+        $this->editSortKey = $book->sort_key;
+        $this->editDescription = $book->description ?? '';
+        $this->resetValidation();
+
+        Flux::modal('edit-book-'.$this->bookId)->show();
+    }
+
+    /**
+     * Save changes to the book.
+     */
+    public function updateBook(): void
+    {
+        $this->authorizeManage();
+
+        $validated = $this->validate([
+            'editName' => ['required', 'string', 'max:255'],
+            'editSortKey' => ['required', 'string', 'max:255'],
+            'editDescription' => ['nullable', 'string'],
+        ]);
+
+        $book = MusicLibraryBook::findOrFail($this->bookId);
+        $book->update([
+            'name' => $validated['editName'],
+            'sort_key' => $validated['editSortKey'],
+            'description' => $validated['editDescription'] ?: null,
+        ]);
+
+        $this->name = $book->name;
+        $this->sortKey = $book->sort_key;
+
+        Flux::modal('edit-book-'.$this->bookId)->close();
+        Flux::toast(variant: 'success', text: __('Book updated.'));
+    }
+
+    /**
+     * Delete the book along with its chapters and entries.
+     */
+    public function deleteBook(): void
+    {
+        $this->authorizeManage();
+
+        MusicLibraryBook::findOrFail($this->bookId)->delete();
+
+        Flux::modal('delete-book-'.$this->bookId)->close();
+        Flux::toast(variant: 'success', text: __('Book deleted.'));
+
+        $this->dispatch('book-deleted');
+    }
+
+    private function authorizeManage(): void
+    {
+        abort_unless(auth()->user()?->can(PermissionName::ManageMusicLibrary->value), 403);
     }
 
     /**
@@ -78,8 +156,43 @@ new class extends Component {
         </flux:heading>
         @can(PermissionName::ManageMusicLibrary->value)
             <flux:text size="sm" class="font-mono opacity-60">{{ $sortKey }}</flux:text>
+            <flux:button size="xs" variant="ghost" icon="pencil-square" wire:click="edit" aria-label="Edit book" />
+            <flux:modal.trigger :name="'delete-book-'.$bookId">
+                <flux:button size="xs" variant="ghost" icon="trash" aria-label="Delete book" />
+            </flux:modal.trigger>
         @endcan
     </div>
+
+    @can(PermissionName::ManageMusicLibrary->value)
+        <flux:modal :name="'edit-book-'.$bookId" class="md:w-96">
+            <form wire:submit="updateBook" class="space-y-6">
+                <flux:heading size="lg">Edit {{ $name }}</flux:heading>
+                <flux:input wire:model="editName" label="Name" required />
+                <flux:input wire:model="editSortKey" label="Sort key" required />
+                <flux:textarea wire:model="editDescription" label="Description" />
+                <div class="flex">
+                    <flux:spacer />
+                    <flux:button type="submit" variant="primary">Save</flux:button>
+                </div>
+            </form>
+        </flux:modal>
+
+        <flux:modal :name="'delete-book-'.$bookId" class="md:w-96">
+            <div class="space-y-6">
+                <div>
+                    <flux:heading size="lg">Delete {{ $name }}?</flux:heading>
+                    <flux:text class="mt-2">This permanently deletes the book and all of its chapters and entries. This cannot be undone.</flux:text>
+                </div>
+                <div class="flex gap-2">
+                    <flux:spacer />
+                    <flux:modal.close>
+                        <flux:button variant="ghost">Cancel</flux:button>
+                    </flux:modal.close>
+                    <flux:button variant="danger" wire:click="deleteBook">Delete book</flux:button>
+                </div>
+            </div>
+        </flux:modal>
+    @endcan
 
     @if ($open)
         <div class="mt-2 ml-7 space-y-1">
