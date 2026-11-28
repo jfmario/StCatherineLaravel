@@ -54,7 +54,6 @@ new class extends Component {
     {
         return ChoirBookPiece::query()
             ->where('choir_book_id', $this->choirBookId)
-            ->with(['textLibraryEntry', 'musicLibraryEntry'])
             ->orderBy('position')
             ->get();
     }
