@@ -9,6 +9,7 @@ use App\Models\MusicLibraryChapter;
 use App\Models\TextComponent;
 use App\Models\TextLibraryEntry;
 use App\Models\User;
+use App\Support\TextLibraryMarkdown;
 use Database\Seeders\RoleSeeder;
 use Livewire\Livewire;
 
@@ -244,4 +245,10 @@ test('inline add validates by type, can be cancelled and is permission gated', f
 
     entryEditor($entry, User::factory()->create())->call('startInlineAdd', 'header', 0)->assertForbidden();
     entryEditor($entry, User::factory()->create())->call('saveInlineAdd')->assertForbidden();
+});
+
+test('single newlines in markdown render as line breaks', function () {
+    expect(TextLibraryMarkdown::toHtml("Line one\nLine two\n\nNew paragraph"))
+        ->toContain("Line one<br />\nLine two")
+        ->toContain('<p>New paragraph</p>');
 });

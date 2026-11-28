@@ -8,6 +8,7 @@ class TextLibraryMarkdown
 {
     /**
      * Render user-authored Markdown to HTML with raw HTML and unsafe links removed.
+     * Single newlines render as line breaks, which matters for verse-like liturgical text.
      */
     public static function toHtml(?string $markdown): string
     {
@@ -18,6 +19,7 @@ class TextLibraryMarkdown
         return Str::markdown($markdown, [
             'html_input' => 'strip',
             'allow_unsafe_links' => false,
+            'renderer' => ['soft_break' => "<br />\n"],
         ]);
     }
 }
