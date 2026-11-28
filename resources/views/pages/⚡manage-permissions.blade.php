@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\PermissionName;
 use App\Enums\RoleName;
 use App\Models\User;
 use Flux\Flux;
@@ -37,7 +38,7 @@ new #[Layout('layouts::app')] #[Title('Manage User Permissions')] class extends 
     #[Computed]
     public function permissions(): array
     {
-        return Permission::orderBy('name')->pluck('name')->all();
+        return array_map(fn (PermissionName $permission): string => $permission->value, PermissionName::cases());
     }
 
     public function updatedUserId(): void
@@ -57,6 +58,10 @@ new #[Layout('layouts::app')] #[Title('Manage User Permissions')] class extends 
             'selected' => ['array'],
             'selected.*' => [Rule::in($this->permissions)],
         ]);
+
+        foreach ($this->permissions as $permission) {
+            Permission::findOrCreate($permission);
+        }
 
         User::findOrFail($this->userId)->syncPermissions($this->selected);
 

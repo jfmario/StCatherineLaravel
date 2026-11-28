@@ -40,4 +40,12 @@ class MusicLibraryChapter extends Model
     {
         return $this->hasMany(MusicLibraryEntry::class)->orderBy('sort_key')->orderBy('name');
     }
+
+    /**
+     * @return HasMany<TextLibraryEntry, $this>
+     */
+    public function textEntries(): HasMany
+    {
+        return $this->hasMany(TextLibraryEntry::class)->orderBy('sort_key')->orderBy('name');
+    }
 }

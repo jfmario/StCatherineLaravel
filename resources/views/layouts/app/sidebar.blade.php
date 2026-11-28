@@ -17,11 +17,16 @@
                     </flux:sidebar.item>
                 </flux:sidebar.group>
 
-                @if (auth()->user()->can(\App\Enums\PermissionName::InviteUser->value) || auth()->user()->hasRole(\App\Enums\RoleName::Admin->value))
+                @if (auth()->user()->can(\App\Enums\PermissionName::InviteUser->value) || auth()->user()->can(\App\Enums\PermissionName::ManageTextLibrary->value) || auth()->user()->hasRole(\App\Enums\RoleName::Admin->value))
                     <flux:sidebar.group :heading="__('Tools')" class="grid">
                         @can(\App\Enums\PermissionName::InviteUser->value)
                             <flux:sidebar.item icon="user-plus" :href="route('invitations.create')" :current="request()->routeIs('invitations.create')" wire:navigate>
                                 {{ __('Invite User') }}
+                            </flux:sidebar.item>
+                        @endcan
+                        @can(\App\Enums\PermissionName::ManageTextLibrary->value)
+                            <flux:sidebar.item icon="book-open-text" :href="route('admin.text-library')" :current="request()->routeIs('admin.text-library')" wire:navigate>
+                                {{ __('Text Library') }}
                             </flux:sidebar.item>
                         @endcan
                         @if (auth()->user()->hasRole(\App\Enums\RoleName::Admin->value))

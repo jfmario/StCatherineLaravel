@@ -10,6 +10,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::view('dashboard', 'dashboard')->name('dashboard');
     Route::livewire('invitations/create', 'pages::invite-user')->name('invitations.create');
     Route::livewire('admin/permissions', 'pages::manage-permissions')->name('admin.permissions');
+    Route::livewire('admin/text-library', 'pages::text-library')->name('admin.text-library');
 });
 
 Route::middleware(['guest', 'signed'])->group(function () {
