@@ -14,11 +14,12 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $music_library_chapter_id
  * @property string $name
+ * @property string|null $pdf_display_name
  * @property string $sort_key
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['music_library_chapter_id', 'name', 'sort_key'])]
+#[Fillable(['music_library_chapter_id', 'name', 'pdf_display_name', 'sort_key'])]
 class TextLibraryEntry extends Model
 {
     /** @use HasFactory<TextLibraryEntryFactory> */
@@ -38,5 +39,14 @@ class TextLibraryEntry extends Model
     public function components(): HasMany
     {
         return $this->hasMany(TextComponent::class)->orderBy('position');
+    }
+
+    /**
+     * Get the display name for PDF generation.
+     * Returns pdf_display_name when present and not empty, otherwise falls back to name.
+     */
+    public function getPdfDisplayName(): string
+    {
+        return filled($this->pdf_display_name) ? $this->pdf_display_name : $this->name;
     }
 }

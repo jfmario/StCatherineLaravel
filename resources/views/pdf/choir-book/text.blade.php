@@ -1,6 +1,6 @@
 @use('App\Enums\TextComponentType')
 @use('App\Support\TextLibraryMarkdown')
-<h1>{{ $entry->name }}</h1>
+<h1>{{ $entry->getPdfDisplayName() }}</h1>
 @foreach ($entry->components as $component)
     @if ($component->type === TextComponentType::Header)
         <h2>{{ $component->text }}</h2>

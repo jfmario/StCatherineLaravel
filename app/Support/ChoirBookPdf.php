@@ -104,6 +104,9 @@ class ChoirBookPdf
             ],
             'default_font' => 'timesnewroman',
             'default_font_size' => 14,
+            'margin_left' => 20,
+            'margin_right' => 20,
+            'margin_top' => 15,
             'margin_footer' => 6,
         ]);
         $mpdf->SetTitle($this->book->name);
@@ -215,7 +218,7 @@ class ChoirBookPdf
     {
         return match ($piece->type) {
             ChoirBookPieceType::Header => $piece->data['title'] ?? 'Untitled',
-            ChoirBookPieceType::TextLibrary => $texts->get($piece->data['text_library_entry_id'] ?? 0)?->name ?? 'Unavailable text',
+            ChoirBookPieceType::TextLibrary => $texts->get($piece->data['text_library_entry_id'] ?? 0)?->getPdfDisplayName() ?? 'Unavailable text',
             ChoirBookPieceType::MusicLibrary => $musics->get($piece->data['music_library_entry_id'] ?? 0)?->name ?? 'Unavailable music',
         };
     }

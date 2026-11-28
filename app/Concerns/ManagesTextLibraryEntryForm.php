@@ -131,6 +131,7 @@ trait ManagesTextLibraryEntryForm
     {
         $rules = [
             'editName' => ['required', 'string', 'max:255'],
+            'editPdfDisplayName' => ['nullable', 'string', 'max:255'],
             'editSortKey' => ['required', 'string', 'max:255'],
             'components' => ['array', 'max:200'],
         ];

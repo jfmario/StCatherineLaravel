@@ -21,6 +21,7 @@ class TextLibraryEntryFactory extends Factory
         return [
             'music_library_chapter_id' => MusicLibraryChapter::factory(),
             'name' => fake()->words(3, true),
+            'pdf_display_name' => fake()->optional()->words(3, true),
             'sort_key' => fake()->unique()->numerify('text-####'),
         ];
     }
