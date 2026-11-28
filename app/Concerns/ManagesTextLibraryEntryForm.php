@@ -15,7 +15,7 @@ use Illuminate\Validation\Rule;
 /**
  * Component list editing for text library entries.
  *
- * Expects the using Livewire component to declare `public array $components`, where each row has
+ * Expects the using Livewire component to declare `int $entryId`, `?array $draft`, `int $draftPosition` and `public array $components`, where each row has
  * the keys key, id, type, text, speaker, response_speaker and response_text.
  */
 trait ManagesTextLibraryEntryForm
@@ -133,25 +133,103 @@ trait ManagesTextLibraryEntryForm
             'editName' => ['required', 'string', 'max:255'],
             'editSortKey' => ['required', 'string', 'max:255'],
             'components' => ['array', 'max:200'],
-            'components.*.type' => ['required', Rule::enum(TextComponentType::class)],
         ];
 
         foreach ($this->components as $index => $component) {
-            $type = TextComponentType::tryFrom((string) ($component['type'] ?? ''));
-
-            $rules["components.$index.text"] = ['required', 'string', 'max:20000'];
-
-            if ($type?->usesSpeaker()) {
-                $rules["components.$index.speaker"] = ['required', Rule::enum(Speaker::class)];
-            }
-
-            if ($type?->hasResponse()) {
-                $rules["components.$index.response_speaker"] = ['required', Rule::enum(Speaker::class)];
-                $rules["components.$index.response_text"] = ['required', 'string', 'max:20000'];
-            }
+            $rules = [...$rules, ...$this->componentRules("components.$index", $component)];
         }
 
         return $rules;
+    }
+
+    /**
+     * Validation rules for a single component row, depending on its type.
+     *
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    protected function componentRules(string $path, array $row): array
+    {
+        $type = TextComponentType::tryFrom((string) ($row['type'] ?? ''));
+
+        $rules = ["$path.type" => ['required', Rule::enum(TextComponentType::class)], "$path.text" => ['required', 'string', 'max:20000']];
+
+        if ($type?->usesSpeaker()) {
+            $rules["$path.speaker"] = ['required', Rule::enum(Speaker::class)];
+        }
+
+        if ($type?->hasResponse()) {
+            $rules["$path.response_speaker"] = ['required', Rule::enum(Speaker::class)];
+            $rules["$path.response_text"] = ['required', 'string', 'max:20000'];
+        }
+
+        return $rules;
+    }
+
+    /**
+     * Column values for a component row; columns the type does not use are null.
+     *
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    protected function componentAttributes(array $row, int $position): array
+    {
+        $type = TextComponentType::from($row['type']);
+
+        return [
+            'position' => $position,
+            'type' => $type,
+            'text' => $row['text'],
+            'speaker' => $type->usesSpeaker() ? $row['speaker'] : null,
+            'response_speaker' => $type->hasResponse() ? $row['response_speaker'] : null,
+            'response_text' => $type->hasResponse() ? $row['response_text'] : null,
+        ];
+    }
+
+    /**
+     * Start an inline draft of a new component to be inserted at a position in the saved list.
+     */
+    public function startInlineAdd(string $type, int $position): void
+    {
+        $this->authorizeManageTextLibrary();
+
+        $this->resetValidation();
+        $this->draft = $this->blankComponent(TextComponentType::from($type));
+        $this->draftPosition = $position;
+    }
+
+    /**
+     * Discard the inline draft.
+     */
+    public function cancelInlineAdd(): void
+    {
+        $this->draft = null;
+        $this->resetValidation();
+    }
+
+    /**
+     * Insert the inline draft into the saved list at its position, shifting later components down.
+     */
+    public function saveInlineAdd(): void
+    {
+        $this->authorizeManageTextLibrary();
+
+        if ($this->draft === null) {
+            return;
+        }
+
+        $this->validate($this->componentRules('draft', $this->draft));
+
+        DB::transaction(function (): void {
+            $entry = TextLibraryEntry::findOrFail($this->entryId);
+            $position = max(0, min($this->draftPosition, $entry->components()->count()));
+
+            $entry->components()->where('position', '>=', $position)->increment('position');
+            $entry->components()->create($this->componentAttributes($this->draft, $position));
+        });
+
+        $this->draft = null;
+        unset($this->entry);
     }
 
     /**
@@ -166,16 +244,7 @@ trait ManagesTextLibraryEntryForm
             $keptIds = [];
 
             foreach (array_values($this->components) as $position => $row) {
-                $type = TextComponentType::from($row['type']);
-
-                $attributes = [
-                    'position' => $position,
-                    'type' => $type,
-                    'text' => $row['text'],
-                    'speaker' => $type->usesSpeaker() ? $row['speaker'] : null,
-                    'response_speaker' => $type->hasResponse() ? $row['response_speaker'] : null,
-                    'response_text' => $type->hasResponse() ? $row['response_text'] : null,
-                ];
+                $attributes = $this->componentAttributes($row, $position);
 
                 $component = $row['id'] !== null ? $existing->get($row['id']) : null;
 

@@ -205,3 +205,43 @@ test('the manage permissions page lists the text library permission', function (
         ->set('userId', $admin->id)
         ->assertSee(PermissionName::ManageTextLibrary->value, escape: false);
 });
+
+test('a component can be added inline between existing ones without the editor', function () {
+    $entry = TextLibraryEntry::factory()->create();
+    foreach (['A', 'B'] as $position => $text) {
+        TextComponent::factory()->for($entry, 'entry')->create(['text' => $text, 'position' => $position]);
+    }
+
+    entryEditor($entry)
+        ->call('toggle')
+        ->call('startInlineAdd', TextComponentType::SpeakerText->value, 1)
+        ->assertSet('draftPosition', 1)
+        ->set('draft.text', 'Inline')
+        ->set('draft.speaker', Speaker::Reader->value)
+        ->call('saveInlineAdd')
+        ->assertHasNoErrors()
+        ->assertSet('draft', null)
+        ->assertSee('Inline');
+
+    $components = $entry->components()->get();
+
+    expect($components->pluck('text')->all())->toBe(['A', 'Inline', 'B'])
+        ->and($components->pluck('position')->all())->toBe([0, 1, 2])
+        ->and($components[1]->speaker)->toBe(Speaker::Reader);
+});
+
+test('inline add validates by type, can be cancelled and is permission gated', function () {
+    $entry = TextLibraryEntry::factory()->create();
+
+    entryEditor($entry)
+        ->call('startInlineAdd', TextComponentType::PrayerResponse->value, 0)
+        ->call('saveInlineAdd')
+        ->assertHasErrors(['draft.text', 'draft.speaker', 'draft.response_speaker', 'draft.response_text'])
+        ->call('cancelInlineAdd')
+        ->assertSet('draft', null);
+
+    expect($entry->components()->count())->toBe(0);
+
+    entryEditor($entry, User::factory()->create())->call('startInlineAdd', 'header', 0)->assertForbidden();
+    entryEditor($entry, User::factory()->create())->call('saveInlineAdd')->assertForbidden();
+});

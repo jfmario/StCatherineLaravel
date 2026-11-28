@@ -23,6 +23,11 @@ new class extends Component {
     /** @var array<int, array<string, mixed>> */
     public array $components = [];
 
+    /** @var array<string, mixed>|null */
+    public ?array $draft = null;
+
+    public int $draftPosition = 0;
+
     /**
      * The entry and its components are only fetched once it is opened.
      */
@@ -172,39 +177,7 @@ new class extends Component {
                                     <flux:button type="button" size="xs" variant="ghost" icon="trash" wire:click="removeComponent('{{ $row['key'] }}')" aria-label="Remove component" />
                                 </div>
 
-                                @if ($type === TextComponentType::Header)
-                                    <flux:input wire:model="components.{{ $index }}.text" label="Header text" />
-                                @else
-                                    @if ($type->usesSpeaker())
-                                        <flux:select wire:model="components.{{ $index }}.speaker" label="Speaker" placeholder="Choose speaker…">
-                                            @foreach (Speaker::cases() as $speaker)
-                                                <flux:select.option :value="$speaker->value">{{ $speaker->label() }}</flux:select.option>
-                                            @endforeach
-                                        </flux:select>
-                                    @endif
-
-                                    <x-text-library.markdown-field :model="'components.'.$index.'.text'" :label="$type->hasResponse() ? 'Prayer text' : 'Text'" />
-
-                                    @if ($type->hasResponse())
-                                        <flux:select wire:model="components.{{ $index }}.response_speaker" label="Response speaker" placeholder="Choose speaker…">
-                                            @foreach (Speaker::cases() as $speaker)
-                                                <flux:select.option :value="$speaker->value">{{ $speaker->label() }}</flux:select.option>
-                                            @endforeach
-                                        </flux:select>
-
-                                        <x-text-library.markdown-field :model="'components.'.$index.'.response_text'" label="Response text" />
-                                    @endif
-                                @endif
-
-                                @if ($type === TextComponentType::Header)
-                                    <flux:error :name="'components.'.$index.'.text'" />
-                                @endif
-                                @if ($type->usesSpeaker())
-                                    <flux:error :name="'components.'.$index.'.speaker'" />
-                                @endif
-                                @if ($type->hasResponse())
-                                    <flux:error :name="'components.'.$index.'.response_speaker'" />
-                                @endif
+                                <x-text-library.component-fields :type="$type" :path="'components.'.$index" />
                             </flux:card>
                         @empty
                             <flux:text>No components yet. Use "Add component" to start.</flux:text>
@@ -224,8 +197,15 @@ new class extends Component {
     @endcan
 
     @if ($open)
-        <flux:card class="mt-2 ml-6 space-y-4">
-            @forelse ($this->entry->components as $part)
+        @php($canManage = auth()->user()?->can(PermissionName::ManageTextLibrary->value) ?? false)
+        @php($parts = $this->entry->components)
+        <flux:card class="mt-2 ml-6 space-y-2">
+            @foreach ($parts as $position => $part)
+                @if ($canManage)
+                    @include('components.text-library.inline-insert', ['position' => $position])
+                @endif
+
+                <div wire:key="part-{{ $part->id }}">
                 @switch($part->type)
                     @case(TextComponentType::Header)
                         <flux:heading size="lg" level="5">{{ $part->text }}</flux:heading>
@@ -252,9 +232,16 @@ new class extends Component {
                         </div>
                         @break
                 @endswitch
-            @empty
+                </div>
+            @endforeach
+
+            @if ($parts->isEmpty() && ! $canManage)
                 <flux:text>No text components yet.</flux:text>
-            @endforelse
+            @endif
+
+            @if ($canManage)
+                @include('components.text-library.inline-insert', ['position' => $parts->count(), 'label' => $parts->isEmpty() ? 'Add first component' : 'Add component', 'always' => true])
+            @endif
         </flux:card>
     @endif
 </div>
