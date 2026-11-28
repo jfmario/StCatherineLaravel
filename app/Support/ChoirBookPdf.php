@@ -182,6 +182,10 @@ class ChoirBookPdf
 
             return collect(range($first, $last))->map(fn (int $page): mixed => $mpdf->importPage($page))->all();
         } catch (Throwable $exception) {
+            // Some PDFs use compression techniques not supported by the free FPDI parser.
+            // When this occurs, the choir book PDF will include a placeholder page instead
+            // of the sheet music. To resolve, either use a different PDF file for the music
+            // piece, or upgrade to the commercial FPDI PDF-Parser.
             report($exception);
 
             return null;
