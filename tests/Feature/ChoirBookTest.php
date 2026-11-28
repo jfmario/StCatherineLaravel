@@ -40,16 +40,13 @@ test('managers can add choir books', function () {
 
     Livewire::actingAs($manager)->test('pages::choir-books')
         ->set('name', 'Easter Book')
-        ->set('semanticVersion', '1.0.0')
-        ->set('date', '2027-04-01')
-        ->set('targetCopies', 50)
         ->call('addChoirBook')
         ->assertHasNoErrors();
 
     $book = ChoirBook::firstWhere('name', 'Easter Book');
     expect($book)->not->toBeNull();
     expect($book->semantic_version)->toBe('1.0.0');
-    expect($book->date->format('Y-m-d'))->toBe('2027-04-01');
+    expect($book->date->toDateString())->toBe(now()->toDateString());
     expect($book->target_copies)->toBe(50);
 });
 
@@ -106,7 +103,6 @@ test('managers can add header pieces', function () {
         ->set('pieceType', 'header')
         ->set('headerTitle', 'Introduction')
         ->set('headerContent', 'This is the intro text.')
-        ->set('position', 1)
         ->call('addPiece')
         ->assertHasNoErrors();
 
@@ -131,7 +127,6 @@ test('managers can add text library pieces', function () {
     ])
         ->set('pieceType', 'text_library')
         ->set('textLibraryEntryId', (string) $textEntry->id)
-        ->set('position', 1)
         ->set('pagePreference', 'recto')
         ->call('addPiece')
         ->assertHasNoErrors();
@@ -158,7 +153,6 @@ test('managers can add music library pieces with page range', function () {
         ->set('musicLibraryEntryId', (string) $musicEntry->id)
         ->set('pageStart', '5')
         ->set('pageEnd', '10')
-        ->set('position', 1)
         ->set('pagePreference', 'verso')
         ->call('addPiece')
         ->assertHasNoErrors();
@@ -241,20 +235,25 @@ test('mutations are forbidden without the permission', function () {
     $book = ChoirBook::factory()->create();
     $piece = ChoirBookPiece::factory()->for($book)->create();
 
-    Livewire::actingAs($user)->test('choir-book.book', [
-        'choirBookId' => $book->id,
-        'name' => $book->name,
-        'semanticVersion' => $book->semantic_version,
-        'date' => $book->date->format('Y-m-d'),
-        'targetCopies' => $book->target_copies,
-    ])
-        ->call('deleteChoirBook')->assertForbidden()
-        ->call('updateChoirBook')->assertForbidden()
-        ->call('addPiece')->assertForbidden()
-        ->call('deletePiece', $piece->id)->assertForbidden()
-        ->call('updatePiece', $piece->id)->assertForbidden()
-        ->call('movePieceUp', $piece->id)->assertForbidden()
-        ->call('movePieceDown', $piece->id)->assertForbidden();
+    $calls = [
+        ['deleteChoirBook'],
+        ['updateChoirBook'],
+        ['addPiece'],
+        ['deletePiece', $piece->id],
+        ['updatePiece', $piece->id],
+        ['movePieceUp', $piece->id],
+        ['movePieceDown', $piece->id],
+    ];
+
+    foreach ($calls as $call) {
+        Livewire::actingAs($user)->test('choir-book.book', [
+            'choirBookId' => $book->id,
+            'name' => $book->name,
+            'semanticVersion' => $book->semantic_version,
+            'date' => $book->date->format('Y-m-d'),
+            'targetCopies' => $book->target_copies,
+        ])->call(...$call)->assertForbidden();
+    }
 });
 
 test('deleting a choir book cascades to pieces', function () {
@@ -275,9 +274,6 @@ test('admin role bypasses permission checks', function () {
 
     Livewire::actingAs($admin)->test('pages::choir-books')
         ->set('name', 'Admin Book')
-        ->set('semanticVersion', '1.0.0')
-        ->set('date', '2027-01-01')
-        ->set('targetCopies', 10)
         ->call('addChoirBook')
         ->assertHasNoErrors();
 

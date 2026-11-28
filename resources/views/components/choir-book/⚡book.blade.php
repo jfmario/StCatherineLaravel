@@ -6,9 +6,13 @@ use App\Enums\PermissionName;
 use App\Models\ChoirBook;
 use App\Models\ChoirBookPiece;
 use App\Models\MusicLibraryEntry;
+use App\Jobs\GenerateChoirBookPdf;
 use App\Models\TextLibraryEntry;
+use App\Support\ChoirBookPdf;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\On;
 use Livewire\Component;
@@ -73,6 +77,49 @@ new class extends Component {
     public function musicLibraryEntries(): Collection
     {
         return MusicLibraryEntry::query()->orderBy('name')->get(['id', 'name']);
+    }
+
+    #[Computed]
+    public function pdfAvailable(): bool
+    {
+        $book = ChoirBook::find($this->choirBookId);
+
+        return $book !== null && Storage::exists(ChoirBookPdf::path($book));
+    }
+
+    #[Computed]
+    public function pdfGenerating(): bool
+    {
+        $book = ChoirBook::find($this->choirBookId);
+
+        return $book !== null && Cache::has(ChoirBookPdf::generatingKey($book));
+    }
+
+    public function generatePdf(): void
+    {
+        $this->authorizeManage();
+
+        $book = ChoirBook::findOrFail($this->choirBookId);
+
+        Cache::put(ChoirBookPdf::generatingKey($book), true, now()->addMinutes(15));
+        GenerateChoirBookPdf::dispatch($book);
+
+        unset($this->pdfAvailable, $this->pdfGenerating);
+
+        if (! $this->pdfGenerating) {
+            Flux::toast(variant: 'success', text: __('PDF generated.'));
+        }
+    }
+
+    public function downloadPdf(): mixed
+    {
+        $this->authorizeManage();
+
+        $path = ChoirBookPdf::path(ChoirBook::findOrFail($this->choirBookId));
+
+        abort_unless(Storage::exists($path), 404);
+
+        return Storage::download($path);
     }
 
     public function toggle(): void
@@ -349,6 +396,15 @@ new class extends Component {
         <flux:modal.trigger :name="'delete-choir-book-'.$choirBookId">
             <flux:button size="xs" variant="ghost" icon="trash" aria-label="Delete choir book" />
         </flux:modal.trigger>
+        <div class="ml-auto flex items-center gap-2" @if ($this->pdfGenerating) wire:poll.2s @endif>
+            @if ($this->pdfGenerating)
+                <flux:text size="sm" class="opacity-60">Generating PDF...</flux:text>
+            @endif
+            @if ($this->pdfAvailable)
+                <flux:button size="xs" variant="ghost" icon="arrow-down-tray" wire:click="downloadPdf">Download PDF</flux:button>
+            @endif
+            <flux:button size="xs" variant="ghost" icon="document" wire:click="generatePdf" :disabled="$this->pdfGenerating">Generate PDF</flux:button>
+        </div>
     </div>
 
     <flux:modal :name="'edit-choir-book-'.$choirBookId" class="md:w-96">

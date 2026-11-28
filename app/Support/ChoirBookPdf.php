@@ -1,0 +1,282 @@
+<?php
+
+namespace App\Support;
+
+use App\Enums\ChoirBookPieceType;
+use App\Enums\PagePreference;
+use App\Models\ChoirBook;
+use App\Models\ChoirBookPiece;
+use App\Models\MusicLibraryEntry;
+use App\Models\TextLibraryEntry;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Mpdf\HTMLParserMode;
+use Mpdf\Mpdf;
+use Throwable;
+
+/**
+ * Renders a Choir Book to a single merged PDF: cover, contents, then each piece in order.
+ */
+class ChoirBookPdf
+{
+    /** @var array<int, string|null> Local temp copies of music library PDFs, keyed by piece id. */
+    private array $musicFiles = [];
+
+    /** @var list<string> */
+    private array $tempFiles = [];
+
+    /**
+     * Where the generated PDF lives on the default disk.
+     */
+    public static function path(ChoirBook $book): string
+    {
+        return 'choir-books/'.Str::slug($book->name).'.pdf';
+    }
+
+    /**
+     * Cache key marking a book whose PDF is currently being generated.
+     */
+    public static function generatingKey(ChoirBook $book): string
+    {
+        return 'choir-book-pdf-generating:'.$book->id;
+    }
+
+    public function __construct(private ChoirBook $book) {}
+
+    /**
+     * Render the book and return the PDF bytes.
+     */
+    public function render(): string
+    {
+        try {
+            $pieces = $this->book->pieces()->get()->values();
+            $texts = TextLibraryEntry::query()
+                ->with('components')
+                ->whereIn('id', $this->entryIds($pieces, ChoirBookPieceType::TextLibrary, 'text_library_entry_id'))
+                ->get()
+                ->keyBy('id');
+            $musics = MusicLibraryEntry::query()
+                ->whereIn('id', $this->entryIds($pieces, ChoirBookPieceType::MusicLibrary, 'music_library_entry_id'))
+                ->get()
+                ->keyBy('id');
+
+            foreach ($pieces as $piece) {
+                if ($piece->type === ChoirBookPieceType::MusicLibrary) {
+                    $this->musicFiles[$piece->id] = $this->fetchMusicPdf($musics->get($piece->data['music_library_entry_id'] ?? 0));
+                }
+            }
+
+            $titles = $pieces->map(fn (ChoirBookPiece $piece): string => $this->title($piece, $texts, $musics))->all();
+
+            // The contents page length must not change between passes, or recto/verso alignment
+            // and page numbers would shift, so the first pass only measures where pieces start.
+            $measured = $this->build($pieces, $texts, $titles, array_fill(0, count($titles), '000'));
+
+            return $this->build($pieces, $texts, $titles, $measured['starts'])['pdf'];
+        } finally {
+            foreach ($this->tempFiles as $file) {
+                @unlink($file);
+            }
+        }
+    }
+
+    /**
+     * @param  Collection<int, ChoirBookPiece>  $pieces
+     * @param  Collection<int, TextLibraryEntry>  $texts
+     * @param  list<string>  $titles
+     * @param  array<int, int|string>  $pageNumbers
+     * @return array{pdf: string, starts: array<int, int>}
+     */
+    private function build(Collection $pieces, Collection $texts, array $titles, array $pageNumbers): array
+    {
+        $mpdf = new Mpdf([
+            'format' => 'Letter',
+            'tempDir' => $this->tempDir(),
+            'fontdata' => [
+                // Times New Roman is proprietary; FreeSerif ships with mPDF as a Times-style serif.
+                'timesnewroman' => [
+                    'R' => 'FreeSerif.ttf',
+                    'B' => 'FreeSerifBold.ttf',
+                    'I' => 'FreeSerifItalic.ttf',
+                    'BI' => 'FreeSerifBoldItalic.ttf',
+                ],
+            ],
+            'default_font' => 'timesnewroman',
+            'default_font_size' => 14,
+            'margin_footer' => 6,
+        ]);
+        $mpdf->SetTitle($this->book->name);
+        $mpdf->WriteHTML(view('pdf.choir-book.styles')->render(), HTMLParserMode::HEADER_CSS);
+
+        $mpdf->WriteHTML(view('pdf.choir-book.cover', ['book' => $this->book])->render(), HTMLParserMode::HTML_BODY);
+
+        $mpdf->SetHTMLFooter('<div style="text-align: center; font-size: 10pt;">{PAGENO}</div>');
+        $mpdf->AddPage();
+        $mpdf->WriteHTML(view('pdf.choir-book.contents', [
+            'entries' => collect($titles)->map(fn (string $title, int $index): array => [
+                'title' => $title,
+                'page' => $pageNumbers[$index],
+            ])->all(),
+        ])->render(), HTMLParserMode::HTML_BODY);
+
+        $starts = [];
+
+        foreach ($pieces as $index => $piece) {
+            $templates = $piece->type === ChoirBookPieceType::MusicLibrary ? $this->importMusicPages($mpdf, $piece) : null;
+
+            $this->alignToPreference($mpdf, $piece->page_preference);
+
+            if ($templates === null) {
+                $mpdf->AddPage();
+                $starts[$index] = $mpdf->page;
+                $mpdf->Bookmark($titles[$index]);
+                $mpdf->WriteHTML($this->html($piece, $texts, $titles[$index]), HTMLParserMode::HTML_BODY);
+
+                continue;
+            }
+
+            foreach ($templates as $position => $template) {
+                $size = $mpdf->getTemplateSize($template);
+                $mpdf->AddPageByArray([
+                    'orientation' => $size['width'] > $size['height'] ? 'L' : 'P',
+                    'sheet-size' => [min($size['width'], $size['height']), max($size['width'], $size['height'])],
+                ]);
+
+                if ($position === 0) {
+                    $starts[$index] = $mpdf->page;
+                    $mpdf->Bookmark($titles[$index]);
+                }
+
+                $mpdf->useTemplate($template);
+            }
+        }
+
+        return ['pdf' => $mpdf->OutputBinaryData(), 'starts' => $starts];
+    }
+
+    /**
+     * Import the requested page range of a piece's sheet music, or null when it cannot be used.
+     *
+     * @return list<mixed>|null
+     */
+    private function importMusicPages(Mpdf $mpdf, ChoirBookPiece $piece): ?array
+    {
+        $file = $this->musicFiles[$piece->id] ?? null;
+
+        if ($file === null) {
+            return null;
+        }
+
+        try {
+            $count = $mpdf->setSourceFile($file);
+            $first = max(1, (int) ($piece->data['page_start'] ?? 1));
+            $last = min($count, (int) ($piece->data['page_end'] ?? $count));
+
+            if ($first > $last) {
+                return null;
+            }
+
+            return collect(range($first, $last))->map(fn (int $page): mixed => $mpdf->importPage($page))->all();
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return null;
+        }
+    }
+
+    /**
+     * @param  Collection<int, TextLibraryEntry>  $texts
+     */
+    private function html(ChoirBookPiece $piece, Collection $texts, string $title): string
+    {
+        $entry = $piece->type === ChoirBookPieceType::TextLibrary
+            ? $texts->get($piece->data['text_library_entry_id'] ?? 0)
+            : null;
+
+        if ($entry !== null) {
+            return view('pdf.choir-book.text', ['entry' => $entry])->render();
+        }
+
+        return view('pdf.choir-book.header', [
+            'title' => $title,
+            'content' => match ($piece->type) {
+                ChoirBookPieceType::Header => $piece->data['content'] ?? '',
+                default => 'This piece is unavailable.',
+            },
+        ])->render();
+    }
+
+    /**
+     * @param  Collection<int, TextLibraryEntry>  $texts
+     * @param  Collection<int, MusicLibraryEntry>  $musics
+     */
+    private function title(ChoirBookPiece $piece, Collection $texts, Collection $musics): string
+    {
+        return match ($piece->type) {
+            ChoirBookPieceType::Header => $piece->data['title'] ?? 'Untitled',
+            ChoirBookPieceType::TextLibrary => $texts->get($piece->data['text_library_entry_id'] ?? 0)?->name ?? 'Unavailable text',
+            ChoirBookPieceType::MusicLibrary => $musics->get($piece->data['music_library_entry_id'] ?? 0)?->name ?? 'Unavailable music',
+        };
+    }
+
+    /**
+     * @param  Collection<int, ChoirBookPiece>  $pieces
+     * @return list<int>
+     */
+    private function entryIds(Collection $pieces, ChoirBookPieceType $type, string $key): array
+    {
+        return $pieces->where('type', $type)->map(fn (ChoirBookPiece $piece) => $piece->data[$key] ?? null)->filter()->unique()->values()->all();
+    }
+
+    /**
+     * Insert a blank page when the next page would fall on the wrong side of the spread.
+     * Recto pages are odd-numbered, verso pages even-numbered.
+     */
+    private function alignToPreference(Mpdf $mpdf, ?PagePreference $preference): void
+    {
+        if ($preference === null) {
+            return;
+        }
+
+        $nextPageIsOdd = ($mpdf->page + 1) % 2 === 1;
+
+        if (($preference === PagePreference::Recto) !== $nextPageIsOdd) {
+            $mpdf->AddPage();
+        }
+    }
+
+    /**
+     * Copy an entry's sheet music PDF from the music library disk to a local temp file.
+     */
+    private function fetchMusicPdf(?MusicLibraryEntry $entry): ?string
+    {
+        if ($entry === null || blank($entry->sheet_music_pdf_path)) {
+            return null;
+        }
+
+        try {
+            $stream = Storage::disk(MusicLibraryMedia::DISK)->readStream($entry->sheet_music_pdf_path);
+            $file = tempnam(sys_get_temp_dir(), 'choirbook');
+            $this->tempFiles[] = $file;
+            file_put_contents($file, $stream);
+
+            return $file;
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return null;
+        }
+    }
+
+    private function tempDir(): string
+    {
+        $directory = storage_path('framework/cache/mpdf');
+
+        if (! is_dir($directory)) {
+            mkdir($directory, 0775, true);
+        }
+
+        return $directory;
+    }
+}
