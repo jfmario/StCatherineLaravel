@@ -38,6 +38,7 @@ new class extends Component {
     public string $pageStart = '';
     public string $pageEnd = '';
     public string $pagePreference = '';
+    public bool $excludeFromToc = false;
 
     public int $editPieceId = 0;
     public string $editPieceType = '';
@@ -48,6 +49,7 @@ new class extends Component {
     public string $editPageStart = '';
     public string $editPageEnd = '';
     public string $editPagePreference = '';
+    public bool $editExcludeFromToc = false;
 
     /**
      * @return Collection<int, ChoirBookPiece>
@@ -238,10 +240,11 @@ new class extends Component {
             'type' => $validated['pieceType'],
             'data' => $data,
             'page_preference' => filled($validated['pagePreference'] ?? null) ? $validated['pagePreference'] : null,
+            'exclude_from_toc' => $this->excludeFromToc,
         ]);
 
         unset($this->pieces);
-        $this->reset('pieceType', 'headerTitle', 'headerContent', 'textLibraryEntryId', 'musicLibraryEntryId', 'pageStart', 'pageEnd', 'pagePreference');
+        $this->reset('pieceType', 'headerTitle', 'headerContent', 'textLibraryEntryId', 'musicLibraryEntryId', 'pageStart', 'pageEnd', 'pagePreference', 'excludeFromToc');
 
         Flux::modal('add-piece-'.$this->choirBookId)->close();
         Flux::toast(variant: 'success', text: __('Piece added.'));
@@ -256,6 +259,7 @@ new class extends Component {
         $this->editPieceId = $piece->id;
         $this->editPieceType = $piece->type->value;
         $this->editPagePreference = $piece->page_preference?->value ?? '';
+        $this->editExcludeFromToc = $piece->exclude_from_toc;
 
         if ($piece->type === ChoirBookPieceType::Header) {
             $this->editHeaderTitle = $piece->data['title'] ?? '';
@@ -316,6 +320,7 @@ new class extends Component {
         $piece->update([
             'data' => $data,
             'page_preference' => filled($validated['editPagePreference'] ?? null) ? $validated['editPagePreference'] : null,
+            'exclude_from_toc' => $this->editExcludeFromToc,
         ]);
 
         unset($this->pieces);
@@ -452,6 +457,9 @@ new class extends Component {
                             @if ($piece->page_preference)
                                 <flux:badge size="sm" variant="outline">{{ $piece->page_preference->value }}</flux:badge>
                             @endif
+                            @if ($piece->exclude_from_toc)
+                                <flux:badge size="sm" variant="outline">Excluded from TOC</flux:badge>
+                            @endif
                         </div>
                         <div class="mt-1">
                             @if ($piece->type === \App\Enums\ChoirBookPieceType::Header)
@@ -507,6 +515,8 @@ new class extends Component {
                             <option value="recto">Recto (right)</option>
                             <option value="verso">Verso (left)</option>
                         </flux:select>
+
+                        <flux:checkbox wire:model="editExcludeFromToc" label="Exclude from table of contents" />
 
                         <div class="flex">
                             <flux:spacer />
@@ -575,6 +585,8 @@ new class extends Component {
                         <option value="recto">Recto (right)</option>
                         <option value="verso">Verso (left)</option>
                     </flux:select>
+
+                    <flux:checkbox wire:model="excludeFromToc" label="Exclude from table of contents" />
 
                     <flux:text size="sm" class="opacity-80">Piece will be added to the end. Use arrows to reorder.</flux:text>
 

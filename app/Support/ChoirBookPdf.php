@@ -123,6 +123,11 @@ class ChoirBookPdf
             'entries' => collect($titles)->map(fn (string $title, int $index): array => [
                 'title' => $title,
                 'page' => $pageNumbers[$index],
+                'piece' => $pieces[$index],
+            ])->filter(fn (array $entry): bool => ! $entry['piece']->exclude_from_toc)
+            ->map(fn (array $entry): array => [
+                'title' => $entry['title'],
+                'page' => $entry['page'],
             ])->all(),
         ])->render(), HTMLParserMode::HTML_BODY);
 

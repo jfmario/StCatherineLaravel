@@ -28,6 +28,7 @@ class ChoirBookPieceFactory extends Factory
             'type' => fake()->randomElement(ChoirBookPieceType::cases()),
             'data' => ['title' => fake()->sentence(), 'content' => fake()->paragraph()],
             'page_preference' => fake()->optional()->randomElement(PagePreference::cases()),
+            'exclude_from_toc' => false,
         ];
     }
 
@@ -90,6 +91,16 @@ class ChoirBookPieceFactory extends Factory
     {
         return $this->state(fn (): array => [
             'page_preference' => PagePreference::Verso,
+        ]);
+    }
+
+    /**
+     * Indicate that the piece should be excluded from the table of contents.
+     */
+    public function excludedFromToc(): static
+    {
+        return $this->state(fn (): array => [
+            'exclude_from_toc' => true,
         ]);
     }
 }
