@@ -28,5 +28,8 @@ class RoleSeeder extends Seeder
 
         Role::findByName(RoleName::Choir->value, 'web')
             ->givePermissionTo(PermissionName::ManageMusicLibrary->value);
+
+        Role::findByName(RoleName::Choir->value, 'web')
+            ->givePermissionTo(PermissionName::ManageChoirBook->value);
     }
 }
