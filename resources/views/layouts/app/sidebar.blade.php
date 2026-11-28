@@ -16,6 +16,21 @@
                         {{ __('Dashboard') }}
                     </flux:sidebar.item>
                 </flux:sidebar.group>
+
+                @if (auth()->user()->can(\App\Enums\PermissionName::InviteUser->value) || auth()->user()->hasRole(\App\Enums\RoleName::Admin->value))
+                    <flux:sidebar.group :heading="__('Tools')" class="grid">
+                        @can(\App\Enums\PermissionName::InviteUser->value)
+                            <flux:sidebar.item icon="user-plus" :href="route('invitations.create')" :current="request()->routeIs('invitations.create')" wire:navigate>
+                                {{ __('Invite User') }}
+                            </flux:sidebar.item>
+                        @endcan
+                        @if (auth()->user()->hasRole(\App\Enums\RoleName::Admin->value))
+                            <flux:sidebar.item icon="shield-check" :href="route('admin.permissions')" :current="request()->routeIs('admin.permissions')" wire:navigate>
+                                {{ __('Manage User Permissions') }}
+                            </flux:sidebar.item>
+                        @endif
+                    </flux:sidebar.group>
+                @endif
             </flux:sidebar.nav>
 
             <flux:spacer />
