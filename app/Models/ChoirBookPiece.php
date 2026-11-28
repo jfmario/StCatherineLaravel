@@ -19,12 +19,13 @@ use Illuminate\Support\Carbon;
  * @property ChoirBookPieceType $type
  * @property array<string, mixed> $data
  * @property PagePreference|null $page_preference
+ * @property bool $exclude_from_toc
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read TextLibraryEntry|null $text_library_entry
  * @property-read MusicLibraryEntry|null $music_library_entry
  */
-#[Fillable(['choir_book_id', 'position', 'type', 'data', 'page_preference'])]
+#[Fillable(['choir_book_id', 'position', 'type', 'data', 'page_preference', 'exclude_from_toc'])]
 class ChoirBookPiece extends Model
 {
     /** @use HasFactory<ChoirBookPieceFactory> */
@@ -42,6 +43,7 @@ class ChoirBookPiece extends Model
             'page_preference' => PagePreference::class,
             'data' => 'array',
             'position' => 'integer',
+            'exclude_from_toc' => 'boolean',
         ];
     }
 
