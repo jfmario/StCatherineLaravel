@@ -18,6 +18,7 @@ new class extends Component {
     public bool $open = false;
 
     public string $editName = '';
+    public string $editPdfDisplayName = '';
     public string $editSortKey = '';
 
     /** @var array<int, array<string, mixed>> */
@@ -55,6 +56,7 @@ new class extends Component {
         $entry = TextLibraryEntry::with('components')->findOrFail($this->entryId);
 
         $this->editName = $entry->name;
+        $this->editPdfDisplayName = $entry->pdf_display_name ?? '';
         $this->editSortKey = $entry->sort_key;
         $this->loadComponents($entry);
         $this->resetValidation();
@@ -74,6 +76,7 @@ new class extends Component {
         $entry = TextLibraryEntry::findOrFail($this->entryId);
         $entry->update([
             'name' => $validated['editName'],
+            'pdf_display_name' => $validated['editPdfDisplayName'],
             'sort_key' => $validated['editSortKey'],
         ]);
         $this->saveComponents($entry);
@@ -140,9 +143,12 @@ new class extends Component {
             <form wire:submit="updateEntry" class="space-y-6">
                 <flux:heading size="lg">Edit {{ $name }}</flux:heading>
 
-                <div class="grid gap-4 sm:grid-cols-2">
-                    <flux:input wire:model="editName" label="Name" required />
-                    <flux:input wire:model="editSortKey" label="Sort key" required />
+                <div class="space-y-4">
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <flux:input wire:model="editName" label="Name" required />
+                        <flux:input wire:model="editSortKey" label="Sort key" required />
+                    </div>
+                    <flux:input wire:model="editPdfDisplayName" label="PDF Display Name (optional)" description="When set, this name will be used in PDFs instead of the regular name" />
                 </div>
 
                 <div class="space-y-3">

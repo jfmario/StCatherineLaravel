@@ -150,6 +150,40 @@ test('text entries render speakers to the left followed by a colon', function ()
         ->toContain('And with your spirit.');
 });
 
+test('text entries use pdf display name when present and not empty', function () {
+    $entry = TextLibraryEntry::factory()->create([
+        'name' => 'Litany of Peace',
+        'pdf_display_name' => 'Great Litany',
+    ]);
+
+    $html = view('pdf.choir-book.text', ['entry' => $entry])->render();
+
+    expect($html)->toContain('Great Litany')
+        ->not->toContain('Litany of Peace');
+});
+
+test('text entries use name when pdf display name is null', function () {
+    $entry = TextLibraryEntry::factory()->create([
+        'name' => 'Litany of Peace',
+        'pdf_display_name' => null,
+    ]);
+
+    $html = view('pdf.choir-book.text', ['entry' => $entry])->render();
+
+    expect($html)->toContain('Litany of Peace');
+});
+
+test('text entries use name when pdf display name is empty string', function () {
+    $entry = TextLibraryEntry::factory()->create([
+        'name' => 'Litany of Peace',
+        'pdf_display_name' => '',
+    ]);
+
+    $html = view('pdf.choir-book.text', ['entry' => $entry])->render();
+
+    expect($html)->toContain('Litany of Peace');
+});
+
 test('the pdf can be downloaded once it exists', function () {
     $book = ChoirBook::factory()->create(['name' => 'Pascha Book']);
     $props = ['choirBookId' => $book->id, 'name' => $book->name, 'semanticVersion' => $book->semantic_version, 'date' => $book->date->format('Y-m-d'), 'targetCopies' => $book->target_copies];
