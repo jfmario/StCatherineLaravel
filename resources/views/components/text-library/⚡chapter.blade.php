@@ -2,9 +2,11 @@
 
 use App\Enums\PermissionName;
 use App\Models\MusicLibraryChapter;
+use App\Models\TextComponent;
 use App\Models\TextLibraryEntry;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\On;
 use Livewire\Component;
@@ -21,6 +23,7 @@ new class extends Component {
 
     public string $entryName = '';
     public string $entrySortKey = '';
+    public ?int $copyFromEntryId = null;
 
     /**
      * Entries are only queried once the chapter is open.
@@ -114,18 +117,53 @@ new class extends Component {
         $validated = $this->validate([
             'entryName' => ['required', 'string', 'max:255'],
             'entrySortKey' => ['required', 'string', 'max:255'],
+            'copyFromEntryId' => ['nullable', 'integer', 'exists:text_library_entries,id'],
         ]);
 
-        MusicLibraryChapter::findOrFail($this->chapterId)->textEntries()->create([
-            'name' => $validated['entryName'],
-            'sort_key' => $validated['entrySortKey'],
-        ]);
+        $source = $validated['copyFromEntryId']
+            ? TextLibraryEntry::with('components')->findOrFail($validated['copyFromEntryId'])
+            : null;
+
+        DB::transaction(function () use ($validated, $source): void {
+            $entry = MusicLibraryChapter::findOrFail($this->chapterId)->textEntries()->create([
+                'name' => $validated['entryName'],
+                'sort_key' => $validated['entrySortKey'],
+                'pdf_display_name' => $source?->pdf_display_name,
+            ]);
+
+            if ($source) {
+                $entry->components()->createMany(
+                    $source->components->map(fn (TextComponent $component): array => $component->only([
+                        'position', 'type', 'text', 'speaker', 'response_speaker', 'response_text',
+                    ]))->all()
+                );
+            }
+        });
 
         unset($this->entries);
-        $this->reset('entryName', 'entrySortKey');
+        $this->reset('entryName', 'entrySortKey', 'copyFromEntryId');
 
         Flux::modal('add-entry-'.$this->chapterId)->close();
-        Flux::toast(variant: 'success', text: __('Entry added.'));
+        Flux::toast(variant: 'success', text: $source ? __('Entry copied.') : __('Entry added.'));
+    }
+
+    /**
+     * Existing entries (any chapter) that a new entry can be copied from.
+     *
+     * @return Collection<int, TextLibraryEntry>
+     */
+    #[Computed]
+    public function copySourceOptions(): Collection
+    {
+        return TextLibraryEntry::query()
+            ->with('chapter:id,name,sort_key')
+            ->get(['id', 'name', 'sort_key', 'music_library_chapter_id'])
+            ->sortBy([
+                fn ($a, $b) => strcmp($a->chapter->sort_key, $b->chapter->sort_key),
+                fn ($a, $b) => strcmp($a->sort_key, $b->sort_key),
+                fn ($a, $b) => strcmp($a->name, $b->name),
+            ])
+            ->values();
     }
 
     /**
@@ -215,6 +253,12 @@ new class extends Component {
                         <flux:heading size="lg">Add entry to {{ $name }}</flux:heading>
                         <flux:input wire:model="entryName" label="Name" required />
                         <flux:input wire:model="entrySortKey" label="Sort key" required />
+                        <flux:select wire:model="copyFromEntryId" label="Copy from existing entry (optional)" placeholder="Start blank">
+                            <flux:select.option value="">Start blank</flux:select.option>
+                            @foreach ($this->copySourceOptions as $option)
+                                <flux:select.option :value="$option->id">{{ $option->chapter->name }} — {{ $option->name }}</flux:select.option>
+                            @endforeach
+                        </flux:select>
                         <div class="flex">
                             <flux:spacer />
                             <flux:button type="submit" variant="primary">Save</flux:button>

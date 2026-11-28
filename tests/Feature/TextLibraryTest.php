@@ -252,3 +252,39 @@ test('single newlines in markdown render as line breaks', function () {
         ->toContain("Line one<br />\nLine two")
         ->toContain('<p>New paragraph</p>');
 });
+
+test('a new entry can be created as a copy of another entry, including its components', function () {
+    $source = TextLibraryEntry::factory()->create(['pdf_display_name' => 'Display']);
+    TextComponent::factory()->for($source, 'entry')->header()->create(['text' => 'Head', 'position' => 0]);
+    TextComponent::factory()->for($source, 'entry')->prayerResponse(Speaker::Priest, Speaker::PeopleAndChoir)
+        ->create(['text' => 'Prayer', 'response_text' => 'Amen', 'position' => 1]);
+    $target = MusicLibraryChapter::factory()->create();
+
+    Livewire::actingAs(textManager())
+        ->test('text-library.chapter', ['chapterId' => $target->id, 'name' => $target->name, 'sortKey' => $target->sort_key])
+        ->set('entryName', 'Copy')->set('entrySortKey', 'b')->set('copyFromEntryId', $source->id)
+        ->call('addEntry')->assertHasNoErrors()->assertSet('copyFromEntryId', null);
+
+    $copy = $target->textEntries()->firstOrFail();
+    expect($copy->name)->toBe('Copy')
+        ->and($copy->pdf_display_name)->toBe('Display')
+        ->and($copy->components)->toHaveCount(2)
+        ->and($copy->components[0]->type)->toBe(TextComponentType::Header)
+        ->and($copy->components[0]->text)->toBe('Head')
+        ->and($copy->components[1]->speaker)->toBe(Speaker::Priest)
+        ->and($copy->components[1]->response_speaker)->toBe(Speaker::PeopleAndChoir)
+        ->and($copy->components[1]->response_text)->toBe('Amen')
+        ->and($source->components()->count())->toBe(2)
+        ->and($copy->components->pluck('id')->intersect($source->components->pluck('id')))->toBeEmpty();
+});
+
+test('copying from a nonexistent entry is rejected', function () {
+    $chapter = MusicLibraryChapter::factory()->create();
+
+    Livewire::actingAs(textManager())
+        ->test('text-library.chapter', ['chapterId' => $chapter->id, 'name' => $chapter->name, 'sortKey' => $chapter->sort_key])
+        ->set('entryName', 'Copy')->set('entrySortKey', 'b')->set('copyFromEntryId', 9999)
+        ->call('addEntry')->assertHasErrors('copyFromEntryId');
+
+    expect(TextLibraryEntry::count())->toBe(0);
+});
