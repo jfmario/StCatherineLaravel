@@ -34,7 +34,6 @@ new class extends Component {
     public string $pageStart = '';
     public string $pageEnd = '';
     public string $pagePreference = '';
-    public string $position = '';
 
     public int $editPieceId = 0;
     public string $editPieceType = '';
@@ -148,7 +147,6 @@ new class extends Component {
 
         $rules = [
             'pieceType' => ['required', 'string', 'in:header,text_library,music_library'],
-            'position' => ['required', 'integer', 'min:1'],
             'pagePreference' => ['nullable', 'string', 'in:recto,verso'],
         ];
 
@@ -183,16 +181,20 @@ new class extends Component {
             }
         }
 
+        $nextPosition = ChoirBookPiece::query()
+            ->where('choir_book_id', $this->choirBookId)
+            ->max('position') + 1;
+
         ChoirBookPiece::create([
             'choir_book_id' => $this->choirBookId,
-            'position' => $validated['position'],
+            'position' => $nextPosition ?: 1,
             'type' => $validated['pieceType'],
             'data' => $data,
             'page_preference' => filled($validated['pagePreference'] ?? null) ? $validated['pagePreference'] : null,
         ]);
 
         unset($this->pieces);
-        $this->reset('pieceType', 'headerTitle', 'headerContent', 'textLibraryEntryId', 'musicLibraryEntryId', 'pageStart', 'pageEnd', 'pagePreference', 'position');
+        $this->reset('pieceType', 'headerTitle', 'headerContent', 'textLibraryEntryId', 'musicLibraryEntryId', 'pageStart', 'pageEnd', 'pagePreference');
 
         Flux::modal('add-piece-'.$this->choirBookId)->close();
         Flux::toast(variant: 'success', text: __('Piece added.'));
@@ -512,13 +514,13 @@ new class extends Component {
                         <flux:input wire:model="pageEnd" type="number" label="Page End" min="1" />
                     @endif
 
-                    <flux:input wire:model="position" type="number" label="Position" min="1" required />
-
                     <flux:select wire:model="pagePreference" label="Page Preference">
                         <option value="">No preference</option>
                         <option value="recto">Recto (right)</option>
                         <option value="verso">Verso (left)</option>
                     </flux:select>
+
+                    <flux:text size="sm" class="opacity-80">Piece will be added to the end. Use arrows to reorder.</flux:text>
 
                     <div class="flex">
                         <flux:spacer />

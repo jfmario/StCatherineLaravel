@@ -12,9 +12,6 @@ use Livewire\Component;
 
 new #[Layout('layouts::app')] #[Title('Choir Books')] class extends Component {
     public string $name = '';
-    public string $semanticVersion = '';
-    public string $date = '';
-    public string $targetCopies = '';
 
     public function mount(): void
     {
@@ -48,20 +45,17 @@ new #[Layout('layouts::app')] #[Title('Choir Books')] class extends Component {
 
         $validated = $this->validate([
             'name' => ['required', 'string', 'max:255'],
-            'semanticVersion' => ['required', 'string', 'max:255'],
-            'date' => ['required', 'date'],
-            'targetCopies' => ['required', 'integer', 'min:1'],
         ]);
 
         ChoirBook::create([
             'name' => $validated['name'],
-            'semantic_version' => $validated['semanticVersion'],
-            'date' => $validated['date'],
-            'target_copies' => $validated['targetCopies'],
+            'semantic_version' => '1.0.0',
+            'date' => now()->toDateString(),
+            'target_copies' => 50,
         ]);
 
         unset($this->choirBooks);
-        $this->reset('name', 'semanticVersion', 'date', 'targetCopies');
+        $this->reset('name');
 
         Flux::modal('add-choir-book')->close();
         Flux::toast(variant: 'success', text: __('Choir book added.'));
@@ -97,12 +91,10 @@ new #[Layout('layouts::app')] #[Title('Choir Books')] class extends Component {
         <form wire:submit="addChoirBook" class="space-y-6">
             <flux:heading size="lg">Add Choir Book</flux:heading>
             <flux:input wire:model="name" label="Name" required />
-            <flux:input wire:model="semanticVersion" label="Semantic Version" placeholder="1.0.0" required />
-            <flux:input wire:model="date" type="date" label="Date" required />
-            <flux:input wire:model="targetCopies" type="number" label="Target Copies" min="1" required />
+            <flux:text size="sm" class="opacity-80">Other details can be edited after creation.</flux:text>
             <div class="flex">
                 <flux:spacer />
-                <flux:button type="submit" variant="primary">Save</flux:button>
+                <flux:button type="submit" variant="primary">Create</flux:button>
             </div>
         </form>
     </flux:modal>
