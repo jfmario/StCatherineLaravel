@@ -105,8 +105,8 @@ test('the job stores the merged pdf at choir-books/name.pdf and clears the gener
     Storage::assertExists('choir-books/pascha-book.pdf');
     $pdf = Storage::get('choir-books/pascha-book.pdf');
     expect($pdf)->toStartWith('%PDF')
-        // cover + contents + header + 2 imported pages + text
-        ->and(pdfPageCount($pdf))->toBe(6)
+        // cover + blank + contents + alignment blank + header + 2 imported pages + text
+        ->and(pdfPageCount($pdf))->toBe(8)
         ->and(Cache::has(ChoirBookPdf::generatingKey($book)))->toBeFalse();
 });
 
@@ -118,15 +118,16 @@ test('recto pieces start on an odd page by inserting a blank page', function () 
 
     $pdf = (new ChoirBookPdf($book))->render();
 
-    // cover, contents, header (page 3), blank (4), music (5)
-    expect(pdfPageCount($pdf))->toBe(5);
+    // cover, blank after cover, contents, alignment blank, header, alignment blank for recto music, music
+    expect(pdfPageCount($pdf))->toBe(7);
 });
 
 test('a missing music pdf becomes a placeholder page instead of failing the book', function () {
     $book = ChoirBook::factory()->create();
     musicPiece($book, 1);
 
-    expect(pdfPageCount((new ChoirBookPdf($book))->render()))->toBe(3);
+    // cover, blank after cover, contents, alignment blank, placeholder
+    expect(pdfPageCount((new ChoirBookPdf($book))->render()))->toBe(5);
 });
 
 test('text entries render speakers to the left followed by a colon', function () {
