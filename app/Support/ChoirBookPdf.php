@@ -114,7 +114,10 @@ class ChoirBookPdf
 
         $mpdf->WriteHTML(view('pdf.choir-book.cover', ['book' => $this->book])->render(), HTMLParserMode::HTML_BODY);
 
-        $mpdf->SetHTMLFooter('<div style="text-align: center; font-size: 10pt;">{PAGENO}</div>');
+        // Add blank page after cover
+        $mpdf->AddPage();
+
+        // Add TOC without footer
         $mpdf->AddPage();
         $mpdf->WriteHTML(view('pdf.choir-book.contents', [
             'entries' => collect($titles)->map(fn (string $title, int $index): array => [
@@ -122,6 +125,27 @@ class ChoirBookPdf
                 'page' => $pageNumbers[$index],
             ])->all(),
         ])->render(), HTMLParserMode::HTML_BODY);
+
+        // Track the page after TOC to calculate offset for logical page numbers
+        $tocEndPage = $mpdf->page;
+
+        // Align to recto (odd page) for first content piece
+        $this->alignToPreference($mpdf, PagePreference::Recto);
+
+        // The offset is the number of pages before content starts (excluding the page we're about to add)
+        $pageOffset = $mpdf->page;
+
+        // Set up footer with page numbers starting from content
+        // Use page number substitutions to show logical page numbers (1, 2, 3...) instead of physical page numbers
+        $mpdf->PageNumSubstitutions = [];
+        for ($i = $pageOffset + 1; $i <= $pageOffset + 500; $i++) {
+            $mpdf->PageNumSubstitutions[] = [
+                'from' => $i,
+                'to' => $i - $pageOffset,
+                'type' => '1',
+            ];
+        }
+        $mpdf->SetHTMLFooter('<div style="text-align: center; font-size: 10pt;">{PAGENO}</div>');
 
         $starts = [];
 
@@ -132,7 +156,7 @@ class ChoirBookPdf
 
             if ($templates === null) {
                 $mpdf->AddPage();
-                $starts[$index] = $mpdf->page;
+                $starts[$index] = $mpdf->page - $pageOffset;
                 $mpdf->Bookmark($titles[$index]);
                 $mpdf->WriteHTML($this->html($piece, $texts, $titles[$index]), HTMLParserMode::HTML_BODY);
 
@@ -147,7 +171,7 @@ class ChoirBookPdf
                 ]);
 
                 if ($position === 0) {
-                    $starts[$index] = $mpdf->page;
+                    $starts[$index] = $mpdf->page - $pageOffset;
                     $mpdf->Bookmark($titles[$index]);
                 }
 
