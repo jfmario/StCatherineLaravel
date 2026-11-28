@@ -121,14 +121,14 @@ class ChoirBookPdf
         $mpdf->AddPage();
         $mpdf->WriteHTML(view('pdf.choir-book.contents', [
             'entries' => collect($titles)->map(fn (string $title, int $index): array => [
-                'title' => $title,
+                'title' => filled($pieces[$index]->toc_name) ? $pieces[$index]->toc_name : $title,
                 'page' => $pageNumbers[$index],
                 'piece' => $pieces[$index],
             ])->filter(fn (array $entry): bool => ! $entry['piece']->exclude_from_toc)
-            ->map(fn (array $entry): array => [
-                'title' => $entry['title'],
-                'page' => $entry['page'],
-            ])->all(),
+                ->map(fn (array $entry): array => [
+                    'title' => $entry['title'],
+                    'page' => $entry['page'],
+                ])->all(),
         ])->render(), HTMLParserMode::HTML_BODY);
 
         // Track the page after TOC to calculate offset for logical page numbers

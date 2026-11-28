@@ -39,6 +39,7 @@ new class extends Component {
     public string $pageEnd = '';
     public string $pagePreference = '';
     public bool $excludeFromToc = false;
+    public string $tocName = '';
 
     public int $editPieceId = 0;
     public string $editPieceType = '';
@@ -50,6 +51,7 @@ new class extends Component {
     public string $editPageEnd = '';
     public string $editPagePreference = '';
     public bool $editExcludeFromToc = false;
+    public string $editTocName = '';
 
     /**
      * @return Collection<int, ChoirBookPiece>
@@ -197,6 +199,7 @@ new class extends Component {
         $rules = [
             'pieceType' => ['required', 'string', 'in:header,text_library,music_library'],
             'pagePreference' => ['nullable', 'string', 'in:recto,verso'],
+            'tocName' => ['nullable', 'string', 'max:255'],
         ];
 
         if ($this->pieceType === 'header') {
@@ -241,10 +244,11 @@ new class extends Component {
             'data' => $data,
             'page_preference' => filled($validated['pagePreference'] ?? null) ? $validated['pagePreference'] : null,
             'exclude_from_toc' => $this->excludeFromToc,
+            'toc_name' => filled($validated['tocName'] ?? null) ? $validated['tocName'] : null,
         ]);
 
         unset($this->pieces);
-        $this->reset('pieceType', 'headerTitle', 'headerContent', 'textLibraryEntryId', 'musicLibraryEntryId', 'pageStart', 'pageEnd', 'pagePreference', 'excludeFromToc');
+        $this->reset('pieceType', 'headerTitle', 'headerContent', 'textLibraryEntryId', 'musicLibraryEntryId', 'pageStart', 'pageEnd', 'pagePreference', 'excludeFromToc', 'tocName');
 
         Flux::modal('add-piece-'.$this->choirBookId)->close();
         Flux::toast(variant: 'success', text: __('Piece added.'));
@@ -260,6 +264,7 @@ new class extends Component {
         $this->editPieceType = $piece->type->value;
         $this->editPagePreference = $piece->page_preference?->value ?? '';
         $this->editExcludeFromToc = $piece->exclude_from_toc;
+        $this->editTocName = $piece->toc_name ?? '';
 
         if ($piece->type === ChoirBookPieceType::Header) {
             $this->editHeaderTitle = $piece->data['title'] ?? '';
@@ -282,6 +287,7 @@ new class extends Component {
 
         $rules = [
             'editPagePreference' => ['nullable', 'string', 'in:recto,verso'],
+            'editTocName' => ['nullable', 'string', 'max:255'],
         ];
 
         if ($this->editPieceType === 'header') {
@@ -321,6 +327,7 @@ new class extends Component {
             'data' => $data,
             'page_preference' => filled($validated['editPagePreference'] ?? null) ? $validated['editPagePreference'] : null,
             'exclude_from_toc' => $this->editExcludeFromToc,
+            'toc_name' => filled($validated['editTocName'] ?? null) ? $validated['editTocName'] : null,
         ]);
 
         unset($this->pieces);
@@ -516,6 +523,8 @@ new class extends Component {
                             <option value="verso">Verso (left)</option>
                         </flux:select>
 
+                        <flux:input wire:model="editTocName" label="TOC Name" description="Overrides the title shown in the table of contents." />
+
                         <flux:checkbox wire:model="editExcludeFromToc" label="Exclude from table of contents" />
 
                         <div class="flex">
@@ -585,6 +594,8 @@ new class extends Component {
                         <option value="recto">Recto (right)</option>
                         <option value="verso">Verso (left)</option>
                     </flux:select>
+
+                    <flux:input wire:model="tocName" label="TOC Name" description="Overrides the title shown in the table of contents." />
 
                     <flux:checkbox wire:model="excludeFromToc" label="Exclude from table of contents" />
 

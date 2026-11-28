@@ -205,3 +205,22 @@ test('the pdf can be downloaded once it exists', function () {
         ->call('downloadPdf')
         ->assertForbidden();
 });
+
+test('a toc name can be saved on a piece and cleared again', function () {
+    $book = ChoirBook::factory()->create();
+    $piece = ChoirBookPiece::factory()->header()->create(['choir_book_id' => $book->id, 'position' => 1]);
+
+    $component = Livewire::actingAs(pdfManager())
+        ->test('choir-book.book', ['choirBookId' => $book->id, 'name' => $book->name, 'semanticVersion' => $book->semantic_version, 'date' => $book->date->format('Y-m-d'), 'targetCopies' => $book->target_copies])
+        ->call('editPiece', $piece->id)
+        ->set('editTocName', 'Short Name')
+        ->call('updatePiece', $piece->id);
+
+    expect($piece->fresh()->toc_name)->toBe('Short Name');
+
+    $component->call('editPiece', $piece->id)
+        ->set('editTocName', '')
+        ->call('updatePiece', $piece->id);
+
+    expect($piece->fresh()->toc_name)->toBeNull();
+});
