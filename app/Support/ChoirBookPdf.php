@@ -136,6 +136,13 @@ class ChoirBookPdf
         $pageOffset = $mpdf->page;
 
         // Set up footer with page numbers starting from content
+        // Reset page numbering at the first content page so footer matches TOC
+        $mpdf->PageNumSubstitutions[] = [
+            'from' => $pageOffset + 1,
+            'reset' => 1,
+            'type' => '1',
+            'suppress' => 'off',
+        ];
         $mpdf->SetHTMLFooter('<div style="text-align: center; font-size: 10pt;">{PAGENO}</div>');
 
         $starts = [];
