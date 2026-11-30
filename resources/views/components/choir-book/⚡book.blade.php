@@ -5,6 +5,8 @@ use App\Enums\PagePreference;
 use App\Enums\PermissionName;
 use App\Models\ChoirBook;
 use App\Models\ChoirBookPiece;
+use App\Models\MusicLibraryBook;
+use App\Models\MusicLibraryChapter;
 use App\Models\MusicLibraryEntry;
 use App\Jobs\GenerateChoirBookPdf;
 use App\Models\TextLibraryEntry;
@@ -21,12 +23,14 @@ use Livewire\Component;
 new class extends Component {
     public int $choirBookId;
     public string $name;
+    public string $sortKey;
     public string $semanticVersion;
     public string $date;
     public int $targetCopies;
     public bool $open = false;
 
     public string $editName = '';
+    public string $editSortKey = '';
     public string $editSemanticVersion = '';
     public string $editDate = '';
     public string $editTargetCopies = '';
@@ -34,6 +38,8 @@ new class extends Component {
     public string $pieceType = '';
     public string $headerTitle = '';
     public string $headerContent = '';
+    public string $selectedLibraryBookId = '';
+    public string $selectedChapterId = '';
     public string $textLibraryEntryId = '';
     public string $musicLibraryEntryId = '';
     public string $pageStart = '';
@@ -48,6 +54,8 @@ new class extends Component {
     public string $editPieceType = '';
     public string $editHeaderTitle = '';
     public string $editHeaderContent = '';
+    public string $editSelectedLibraryBookId = '';
+    public string $editSelectedChapterId = '';
     public string $editTextLibraryEntryId = '';
     public string $editMusicLibraryEntryId = '';
     public string $editPageStart = '';
@@ -69,21 +77,71 @@ new class extends Component {
     }
 
     /**
-     * @return Collection<int, TextLibraryEntry>
+     * @return Collection<int, MusicLibraryBook>
      */
     #[Computed]
-    public function textLibraryEntries(): Collection
+    public function libraryBooks(): Collection
     {
-        return TextLibraryEntry::query()->orderBy('name')->get(['id', 'name']);
+        return MusicLibraryBook::query()->orderBy('sort_key')->orderBy('name')->get(['id', 'name', 'sort_key']);
     }
 
     /**
-     * @return Collection<int, MusicLibraryEntry>
+     * @return Collection<int, MusicLibraryChapter>
      */
-    #[Computed]
-    public function musicLibraryEntries(): Collection
+    public function chaptersFor(string $bookId): Collection
     {
-        return MusicLibraryEntry::query()->orderBy('name')->get(['id', 'name']);
+        if ($bookId === '') {
+            return new Collection;
+        }
+
+        return MusicLibraryChapter::query()
+            ->where('music_library_book_id', $bookId)
+            ->orderBy('sort_key')
+            ->orderBy('name')
+            ->get(['id', 'name', 'sort_key']);
+    }
+
+    /**
+     * @return Collection<int, TextLibraryEntry|MusicLibraryEntry>
+     */
+    public function entriesFor(string $type, string $chapterId): Collection
+    {
+        if ($chapterId === '') {
+            return new Collection;
+        }
+
+        $model = $type === ChoirBookPieceType::TextLibrary->value ? TextLibraryEntry::class : MusicLibraryEntry::class;
+
+        return $model::query()
+            ->where('music_library_chapter_id', $chapterId)
+            ->orderBy('sort_key')
+            ->orderBy('name')
+            ->get(['id', 'name', 'sort_key']);
+    }
+
+    public function updatedPieceType(): void
+    {
+        $this->reset('selectedLibraryBookId', 'selectedChapterId', 'textLibraryEntryId', 'musicLibraryEntryId');
+    }
+
+    public function updatedSelectedLibraryBookId(): void
+    {
+        $this->reset('selectedChapterId', 'textLibraryEntryId', 'musicLibraryEntryId');
+    }
+
+    public function updatedSelectedChapterId(): void
+    {
+        $this->reset('textLibraryEntryId', 'musicLibraryEntryId');
+    }
+
+    public function updatedEditSelectedLibraryBookId(): void
+    {
+        $this->reset('editSelectedChapterId', 'editTextLibraryEntryId', 'editMusicLibraryEntryId');
+    }
+
+    public function updatedEditSelectedChapterId(): void
+    {
+        $this->reset('editTextLibraryEntryId', 'editMusicLibraryEntryId');
     }
 
     #[Computed]
@@ -147,6 +205,7 @@ new class extends Component {
         $book = ChoirBook::findOrFail($this->choirBookId);
 
         $this->editName = $book->name;
+        $this->editSortKey = $book->sort_key;
         $this->editSemanticVersion = $book->semantic_version;
         $this->editDate = $book->date->format('Y-m-d');
         $this->editTargetCopies = (string) $book->target_copies;
@@ -161,6 +220,7 @@ new class extends Component {
 
         $validated = $this->validate([
             'editName' => ['required', 'string', 'max:255'],
+            'editSortKey' => ['required', 'string', 'max:255'],
             'editSemanticVersion' => ['required', 'string', 'max:255'],
             'editDate' => ['required', 'date'],
             'editTargetCopies' => ['required', 'integer', 'min:1'],
@@ -169,12 +229,14 @@ new class extends Component {
         $book = ChoirBook::findOrFail($this->choirBookId);
         $book->update([
             'name' => $validated['editName'],
+            'sort_key' => $validated['editSortKey'],
             'semantic_version' => $validated['editSemanticVersion'],
             'date' => $validated['editDate'],
             'target_copies' => $validated['editTargetCopies'],
         ]);
 
         $this->name = $book->name;
+        $this->sortKey = $book->sort_key;
         $this->semanticVersion = $book->semantic_version;
         $this->date = $book->date->format('Y-m-d');
         $this->targetCopies = $book->target_copies;
@@ -295,7 +357,7 @@ new class extends Component {
         });
 
         unset($this->pieces, $this->insertAnchorPiece);
-        $this->reset('pieceType', 'headerTitle', 'headerContent', 'textLibraryEntryId', 'musicLibraryEntryId', 'pageStart', 'pageEnd', 'pagePreference', 'excludeFromToc', 'tocName', 'insertAnchorPieceId', 'insertPlacement');
+        $this->reset('pieceType', 'headerTitle', 'headerContent', 'selectedLibraryBookId', 'selectedChapterId', 'textLibraryEntryId', 'musicLibraryEntryId', 'pageStart', 'pageEnd', 'pagePreference', 'excludeFromToc', 'tocName', 'insertAnchorPieceId', 'insertPlacement');
 
         Flux::modal('add-piece-'.$this->choirBookId)->close();
         Flux::toast(variant: 'success', text: __('Piece added.'));
@@ -318,8 +380,10 @@ new class extends Component {
             $this->editHeaderContent = $piece->data['content'] ?? '';
         } elseif ($piece->type === ChoirBookPieceType::TextLibrary) {
             $this->editTextLibraryEntryId = (string) ($piece->data['text_library_entry_id'] ?? '');
+            $this->preselectEditChapter($piece->text_library_entry?->chapter);
         } elseif ($piece->type === ChoirBookPieceType::MusicLibrary) {
             $this->editMusicLibraryEntryId = (string) ($piece->data['music_library_entry_id'] ?? '');
+            $this->preselectEditChapter($piece->music_library_entry?->chapter);
             $this->editPageStart = (string) ($piece->data['page_start'] ?? '');
             $this->editPageEnd = (string) ($piece->data['page_end'] ?? '');
         }
@@ -434,6 +498,12 @@ new class extends Component {
         }
     }
 
+    private function preselectEditChapter(?MusicLibraryChapter $chapter): void
+    {
+        $this->editSelectedChapterId = $chapter ? (string) $chapter->id : '';
+        $this->editSelectedLibraryBookId = $chapter ? (string) $chapter->music_library_book_id : '';
+    }
+
     private function authorizeManage(): void
     {
         abort_unless(auth()->user()?->can(PermissionName::ManageChoirBook->value), 403);
@@ -448,6 +518,7 @@ new class extends Component {
                 {{ $name }}
             </button>
         </flux:heading>
+        <flux:text size="sm" class="font-mono opacity-60">{{ $sortKey }}</flux:text>
         <flux:text size="sm" class="font-mono opacity-60">v{{ $semanticVersion }}</flux:text>
         <flux:text size="sm" class="opacity-60">{{ $date }}</flux:text>
         <flux:text size="sm" class="opacity-60">{{ $targetCopies }} copies</flux:text>
@@ -470,6 +541,7 @@ new class extends Component {
         <form wire:submit="updateChoirBook" class="space-y-6">
             <flux:heading size="lg">Edit {{ $name }}</flux:heading>
             <flux:input wire:model="editName" label="Name" required />
+            <flux:input wire:model="editSortKey" label="Sort key" required />
             <flux:input wire:model="editSemanticVersion" label="Semantic Version" required />
             <flux:input wire:model="editDate" type="date" label="Date" required />
             <flux:input wire:model="editTargetCopies" type="number" label="Target Copies" min="1" required />
@@ -497,53 +569,36 @@ new class extends Component {
     </flux:modal>
 
     @if ($open)
-        <div class="mt-4 ml-7 space-y-2">
+        <div class="mt-4 ml-7 space-y-1">
             @forelse ($this->pieces as $piece)
-                <div class="flex items-start gap-2 rounded border border-zinc-200 p-3 dark:border-zinc-700">
-                    <div class="flex flex-col gap-1">
-                        <flux:button size="xs" variant="ghost" icon="chevron-up" wire:click="movePieceUp({{ $piece->id }})" aria-label="Move up" />
-                        <flux:button size="xs" variant="ghost" icon="chevron-down" wire:click="movePieceDown({{ $piece->id }})" aria-label="Move down" />
-                    </div>
-                    <div class="flex-1">
-                        <div class="flex items-baseline gap-2">
-                            <flux:text size="sm" class="font-mono opacity-60">#{{ $piece->position }}</flux:text>
-                            <flux:badge size="sm">{{ $piece->type->value }}</flux:badge>
-                            @if ($piece->page_preference)
-                                <flux:badge size="sm" variant="outline">{{ $piece->page_preference->value }}</flux:badge>
+                <div class="flex items-center gap-1 rounded border border-zinc-200 px-2 py-1 dark:border-zinc-700">
+                    <flux:button size="xs" variant="ghost" icon="chevron-up" wire:click="movePieceUp({{ $piece->id }})" aria-label="Move up" />
+                    <flux:button size="xs" variant="ghost" icon="chevron-down" wire:click="movePieceDown({{ $piece->id }})" aria-label="Move down" />
+                    <flux:text size="sm" class="w-8 shrink-0 font-mono opacity-60">#{{ $piece->position }}</flux:text>
+                    <div class="min-w-0 flex-1 truncate text-sm">
+                        @if ($piece->type === \App\Enums\ChoirBookPieceType::Header)
+                            <strong>{{ $piece->data['title'] ?? '' }}</strong>
+                            <span class="opacity-70">{{ Str::limit($piece->data['content'] ?? '', 80) }}</span>
+                        @elseif ($piece->type === \App\Enums\ChoirBookPieceType::TextLibrary)
+                            Text: {{ $piece->text_library_entry?->name ?? 'Unknown' }}
+                        @elseif ($piece->type === \App\Enums\ChoirBookPieceType::MusicLibrary)
+                            Music: {{ $piece->music_library_entry?->name ?? 'Unknown' }}
+                            @if (isset($piece->data['page_start']) || isset($piece->data['page_end']))
+                                <span class="opacity-70">(pp. {{ $piece->data['page_start'] ?? '?' }}-{{ $piece->data['page_end'] ?? '?' }})</span>
                             @endif
-                            @if ($piece->exclude_from_toc)
-                                <flux:badge size="sm" variant="outline">Excluded from TOC</flux:badge>
-                            @endif
-                        </div>
-                        <div class="mt-1">
-                            @if ($piece->type === \App\Enums\ChoirBookPieceType::Header)
-                                <flux:text><strong>{{ $piece->data['title'] ?? '' }}</strong></flux:text>
-                                <flux:text size="sm" class="opacity-80">{{ Str::limit($piece->data['content'] ?? '', 100) }}</flux:text>
-                            @elseif ($piece->type === \App\Enums\ChoirBookPieceType::TextLibrary)
-                                <flux:text>Text: {{ $piece->text_library_entry?->name ?? 'Unknown' }}</flux:text>
-                            @elseif ($piece->type === \App\Enums\ChoirBookPieceType::MusicLibrary)
-                                <flux:text>Music: {{ $piece->music_library_entry?->name ?? 'Unknown' }}</flux:text>
-                                @if (isset($piece->data['page_start']) || isset($piece->data['page_end']))
-                                    <flux:text size="sm" class="opacity-80">
-                                        Pages: {{ $piece->data['page_start'] ?? '?' }}-{{ $piece->data['page_end'] ?? '?' }}
-                                    </flux:text>
-                                @endif
-                            @endif
-                        </div>
+                        @endif
                     </div>
-                    <div class="flex gap-1">
-                        <flux:dropdown>
-                            <flux:button size="xs" variant="ghost" icon="plus" aria-label="Add piece near this one" />
-                            <flux:menu>
-                                <flux:menu.item icon="arrow-up" wire:click="startAddPiece({{ $piece->id }}, 'before')">Add before</flux:menu.item>
-                                <flux:menu.item icon="arrow-down" wire:click="startAddPiece({{ $piece->id }}, 'after')">Add after</flux:menu.item>
-                            </flux:menu>
-                        </flux:dropdown>
-                        <flux:button size="xs" variant="ghost" icon="pencil-square" wire:click="editPiece({{ $piece->id }})" aria-label="Edit piece" />
-                        <flux:modal.trigger :name="'delete-piece-'.$piece->id">
-                            <flux:button size="xs" variant="ghost" icon="trash" aria-label="Delete piece" />
-                        </flux:modal.trigger>
-                    </div>
+                    <flux:dropdown>
+                        <flux:button size="xs" variant="ghost" icon="plus" aria-label="Add piece near this one" />
+                        <flux:menu>
+                            <flux:menu.item icon="arrow-up" wire:click="startAddPiece({{ $piece->id }}, 'before')">Add before</flux:menu.item>
+                            <flux:menu.item icon="arrow-down" wire:click="startAddPiece({{ $piece->id }}, 'after')">Add after</flux:menu.item>
+                        </flux:menu>
+                    </flux:dropdown>
+                    <flux:button size="xs" variant="ghost" icon="pencil-square" wire:click="editPiece({{ $piece->id }})" aria-label="Edit piece" />
+                    <flux:modal.trigger :name="'delete-piece-'.$piece->id">
+                        <flux:button size="xs" variant="ghost" icon="trash" aria-label="Delete piece" />
+                    </flux:modal.trigger>
                 </div>
 
                 <flux:modal :name="'edit-piece-'.$piece->id" class="md:w-96">
@@ -553,22 +608,34 @@ new class extends Component {
                         @if ($piece->type === \App\Enums\ChoirBookPieceType::Header)
                             <flux:input wire:model="editHeaderTitle" label="Title" required />
                             <flux:textarea wire:model="editHeaderContent" label="Content" required />
-                        @elseif ($piece->type === \App\Enums\ChoirBookPieceType::TextLibrary)
-                            <flux:select wire:model="editTextLibraryEntryId" label="Text Library Entry" required>
-                                <option value="">Select entry...</option>
-                                @foreach ($this->textLibraryEntries as $entry)
-                                    <option value="{{ $entry->id }}">{{ $entry->name }}</option>
-                                @endforeach
-                            </flux:select>
-                        @elseif ($piece->type === \App\Enums\ChoirBookPieceType::MusicLibrary)
-                            <flux:select wire:model="editMusicLibraryEntryId" label="Music Library Entry" required>
-                                <option value="">Select entry...</option>
-                                @foreach ($this->musicLibraryEntries as $entry)
-                                    <option value="{{ $entry->id }}">{{ $entry->name }}</option>
-                                @endforeach
-                            </flux:select>
+                        @elseif ($piece->type !== \App\Enums\ChoirBookPieceType::Header)
+                            @if ($editPieceId === $piece->id)
+                                @php
+                                    $editEntryProperty = $piece->type === \App\Enums\ChoirBookPieceType::TextLibrary ? 'editTextLibraryEntryId' : 'editMusicLibraryEntryId';
+                                @endphp
+                                <flux:select wire:model.live="editSelectedLibraryBookId" label="Book" required>
+                                    <option value="">Select book...</option>
+                                    @foreach ($this->libraryBooks as $libraryBook)
+                                        <option value="{{ $libraryBook->id }}">{{ $libraryBook->sort_key }} · {{ $libraryBook->name }}</option>
+                                    @endforeach
+                                </flux:select>
+                                <flux:select wire:model.live="editSelectedChapterId" label="Chapter" :disabled="$editSelectedLibraryBookId === ''" required>
+                                    <option value="">Select chapter...</option>
+                                    @foreach ($this->chaptersFor($editSelectedLibraryBookId) as $chapter)
+                                        <option value="{{ $chapter->id }}">{{ $chapter->sort_key }} · {{ $chapter->name }}</option>
+                                    @endforeach
+                                </flux:select>
+                                <flux:select wire:model="{{ $editEntryProperty }}" label="Piece" :disabled="$editSelectedChapterId === ''" required>
+                                    <option value="">Select piece...</option>
+                                    @foreach ($this->entriesFor($piece->type->value, $editSelectedChapterId) as $entry)
+                                        <option value="{{ $entry->id }}">{{ $entry->sort_key }} · {{ $entry->name }}</option>
+                                    @endforeach
+                                </flux:select>
+                            @endif
+                            @if ($piece->type === \App\Enums\ChoirBookPieceType::MusicLibrary)
                             <flux:input wire:model="editPageStart" type="number" label="Page Start" min="1" />
                             <flux:input wire:model="editPageEnd" type="number" label="Page End" min="1" />
+                            @endif
                         @endif
 
                         <flux:select wire:model="editPagePreference" label="Page Preference">
@@ -623,22 +690,29 @@ new class extends Component {
                     @if ($pieceType === 'header')
                         <flux:input wire:model="headerTitle" label="Title" required />
                         <flux:textarea wire:model="headerContent" label="Content" required />
-                    @elseif ($pieceType === 'text_library')
-                        <flux:select wire:model="textLibraryEntryId" label="Text Library Entry" required>
-                            <option value="">Select entry...</option>
-                            @foreach ($this->textLibraryEntries as $entry)
-                                <option value="{{ $entry->id }}">{{ $entry->name }}</option>
+                    @elseif (in_array($pieceType, ['text_library', 'music_library'], true))
+                        <flux:select wire:model.live="selectedLibraryBookId" label="Book" required>
+                            <option value="">Select book...</option>
+                            @foreach ($this->libraryBooks as $libraryBook)
+                                <option value="{{ $libraryBook->id }}">{{ $libraryBook->sort_key }} · {{ $libraryBook->name }}</option>
                             @endforeach
                         </flux:select>
-                    @elseif ($pieceType === 'music_library')
-                        <flux:select wire:model="musicLibraryEntryId" label="Music Library Entry" required>
-                            <option value="">Select entry...</option>
-                            @foreach ($this->musicLibraryEntries as $entry)
-                                <option value="{{ $entry->id }}">{{ $entry->name }}</option>
+                        <flux:select wire:model.live="selectedChapterId" label="Chapter" :disabled="$selectedLibraryBookId === ''" required>
+                            <option value="">Select chapter...</option>
+                            @foreach ($this->chaptersFor($selectedLibraryBookId) as $chapter)
+                                <option value="{{ $chapter->id }}">{{ $chapter->sort_key }} · {{ $chapter->name }}</option>
                             @endforeach
                         </flux:select>
+                        <flux:select wire:model="{{ $pieceType === 'text_library' ? 'textLibraryEntryId' : 'musicLibraryEntryId' }}" label="Piece" :disabled="$selectedChapterId === ''" required>
+                            <option value="">Select piece...</option>
+                            @foreach ($this->entriesFor($pieceType, $selectedChapterId) as $entry)
+                                <option value="{{ $entry->id }}">{{ $entry->sort_key }} · {{ $entry->name }}</option>
+                            @endforeach
+                        </flux:select>
+                        @if ($pieceType === 'music_library')
                         <flux:input wire:model="pageStart" type="number" label="Page Start" min="1" />
                         <flux:input wire:model="pageEnd" type="number" label="Page End" min="1" />
+                        @endif
                     @endif
 
                     <flux:select wire:model="pagePreference" label="Page Preference">

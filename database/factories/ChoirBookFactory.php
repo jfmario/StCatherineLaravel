@@ -19,6 +19,7 @@ class ChoirBookFactory extends Factory
     {
         return [
             'name' => fake()->words(3, true),
+            'sort_key' => fake()->unique()->numerify('choir-book-####'),
             'semantic_version' => fake()->semver(),
             'date' => fake()->dateTimeBetween('now', '+1 year'),
             'target_copies' => fake()->numberBetween(10, 100),

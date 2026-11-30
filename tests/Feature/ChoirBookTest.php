@@ -40,11 +40,13 @@ test('managers can add choir books', function () {
 
     Livewire::actingAs($manager)->test('pages::choir-books')
         ->set('name', 'Easter Book')
+        ->set('sortKey', 'a-easter')
         ->call('addChoirBook')
         ->assertHasNoErrors();
 
     $book = ChoirBook::firstWhere('name', 'Easter Book');
     expect($book)->not->toBeNull();
+    expect($book->sort_key)->toBe('a-easter');
     expect($book->semantic_version)->toBe('1.0.0');
     expect($book->date->toDateString())->toBe(now()->toDateString());
     expect($book->target_copies)->toBe(50);
@@ -57,6 +59,7 @@ test('managers can edit choir books', function () {
     Livewire::actingAs($manager)->test('choir-book.book', [
         'choirBookId' => $book->id,
         'name' => $book->name,
+        'sortKey' => $book->sort_key,
         'semanticVersion' => $book->semantic_version,
         'date' => $book->date->format('Y-m-d'),
         'targetCopies' => $book->target_copies,
@@ -79,6 +82,7 @@ test('managers can delete choir books', function () {
     Livewire::actingAs($manager)->test('choir-book.book', [
         'choirBookId' => $book->id,
         'name' => $book->name,
+        'sortKey' => $book->sort_key,
         'semanticVersion' => $book->semantic_version,
         'date' => $book->date->format('Y-m-d'),
         'targetCopies' => $book->target_copies,
@@ -96,6 +100,7 @@ test('managers can add header pieces', function () {
     Livewire::actingAs($manager)->test('choir-book.book', [
         'choirBookId' => $book->id,
         'name' => $book->name,
+        'sortKey' => $book->sort_key,
         'semanticVersion' => $book->semantic_version,
         'date' => $book->date->format('Y-m-d'),
         'targetCopies' => $book->target_copies,
@@ -121,6 +126,7 @@ test('managers can add text library pieces', function () {
     Livewire::actingAs($manager)->test('choir-book.book', [
         'choirBookId' => $book->id,
         'name' => $book->name,
+        'sortKey' => $book->sort_key,
         'semanticVersion' => $book->semantic_version,
         'date' => $book->date->format('Y-m-d'),
         'targetCopies' => $book->target_copies,
@@ -145,6 +151,7 @@ test('managers can add music library pieces with page range', function () {
     Livewire::actingAs($manager)->test('choir-book.book', [
         'choirBookId' => $book->id,
         'name' => $book->name,
+        'sortKey' => $book->sort_key,
         'semanticVersion' => $book->semantic_version,
         'date' => $book->date->format('Y-m-d'),
         'targetCopies' => $book->target_copies,
@@ -173,6 +180,7 @@ test('managers can edit pieces', function () {
     Livewire::actingAs($manager)->test('choir-book.book', [
         'choirBookId' => $book->id,
         'name' => $book->name,
+        'sortKey' => $book->sort_key,
         'semanticVersion' => $book->semantic_version,
         'date' => $book->date->format('Y-m-d'),
         'targetCopies' => $book->target_copies,
@@ -196,6 +204,7 @@ test('managers can delete pieces', function () {
     Livewire::actingAs($manager)->test('choir-book.book', [
         'choirBookId' => $book->id,
         'name' => $book->name,
+        'sortKey' => $book->sort_key,
         'semanticVersion' => $book->semantic_version,
         'date' => $book->date->format('Y-m-d'),
         'targetCopies' => $book->target_copies,
@@ -216,6 +225,7 @@ test('managers can reorder pieces with up and down', function () {
     $component = Livewire::actingAs($manager)->test('choir-book.book', [
         'choirBookId' => $book->id,
         'name' => $book->name,
+        'sortKey' => $book->sort_key,
         'semanticVersion' => $book->semantic_version,
         'date' => $book->date->format('Y-m-d'),
         'targetCopies' => $book->target_copies,
@@ -235,6 +245,7 @@ function insertHeaderPiece(ChoirBook $book, int $anchorId, string $placement, st
     Livewire::actingAs(choirBookManager())->test('choir-book.book', [
         'choirBookId' => $book->id,
         'name' => $book->name,
+        'sortKey' => $book->sort_key,
         'semanticVersion' => $book->semantic_version,
         'date' => $book->date->format('Y-m-d'),
         'targetCopies' => $book->target_copies,
@@ -293,6 +304,7 @@ test('an anchor piece from another choir book is rejected', function () {
     Livewire::actingAs(choirBookManager())->test('choir-book.book', [
         'choirBookId' => $book->id,
         'name' => $book->name,
+        'sortKey' => $book->sort_key,
         'semanticVersion' => $book->semantic_version,
         'date' => $book->date->format('Y-m-d'),
         'targetCopies' => $book->target_copies,
@@ -319,6 +331,7 @@ test('mutations are forbidden without the permission', function () {
         Livewire::actingAs($user)->test('choir-book.book', [
             'choirBookId' => $book->id,
             'name' => $book->name,
+            'sortKey' => $book->sort_key,
             'semanticVersion' => $book->semantic_version,
             'date' => $book->date->format('Y-m-d'),
             'targetCopies' => $book->target_copies,
@@ -344,6 +357,7 @@ test('admin role bypasses permission checks', function () {
 
     Livewire::actingAs($admin)->test('pages::choir-books')
         ->set('name', 'Admin Book')
+        ->set('sortKey', 'a-admin')
         ->call('addChoirBook')
         ->assertHasNoErrors();
 
@@ -370,17 +384,68 @@ test('page preference is nullable', function () {
     expect($piece->page_preference)->toBeNull();
 });
 
-test('choir books are ordered by date descending', function () {
-    ChoirBook::factory()->create(['date' => '2027-01-01', 'name' => 'First']);
-    ChoirBook::factory()->create(['date' => '2027-12-31', 'name' => 'Last']);
-    ChoirBook::factory()->create(['date' => '2027-06-15', 'name' => 'Middle']);
+test('choir books are ordered by sort key then name', function () {
+    ChoirBook::factory()->create(['sort_key' => 'b', 'name' => 'Second']);
+    ChoirBook::factory()->create(['sort_key' => 'c', 'name' => 'Third']);
+    ChoirBook::factory()->create(['sort_key' => 'a', 'name' => 'First']);
 
-    $manager = choirBookManager();
-    $component = Livewire::actingAs($manager)->test('pages::choir-books');
+    $books = Livewire::actingAs(choirBookManager())->test('pages::choir-books')->get('choirBooks');
 
-    $books = $component->get('choirBooks');
-    expect($books->first()->name)->toBe('Last');
-    expect($books->last()->name)->toBe('First');
+    expect($books->pluck('name')->all())->toBe(['First', 'Second', 'Third']);
+});
+
+test('sort key is required when adding a choir book', function () {
+    Livewire::actingAs(choirBookManager())->test('pages::choir-books')
+        ->set('name', 'No Key')
+        ->call('addChoirBook')
+        ->assertHasErrors(['sortKey' => 'required']);
+});
+
+test('managers can edit the choir book sort key', function () {
+    $book = ChoirBook::factory()->create(['sort_key' => 'old']);
+
+    Livewire::actingAs(choirBookManager())->test('choir-book.book', [
+        'choirBookId' => $book->id,
+        'name' => $book->name,
+        'sortKey' => $book->sort_key,
+        'semanticVersion' => $book->semantic_version,
+        'date' => $book->date->format('Y-m-d'),
+        'targetCopies' => $book->target_copies,
+    ])
+        ->call('edit')
+        ->assertSet('editSortKey', 'old')
+        ->set('editSortKey', 'new')
+        ->call('updateChoirBook')
+        ->assertHasNoErrors()
+        ->assertSet('sortKey', 'new');
+
+    expect($book->fresh()->sort_key)->toBe('new');
+});
+
+test('the piece picker narrows from book to chapter to entries', function () {
+    $entry = TextLibraryEntry::factory()->create();
+    $other = TextLibraryEntry::factory()->create();
+    $book = ChoirBook::factory()->create();
+
+    $component = Livewire::actingAs(choirBookManager())->test('choir-book.book', [
+        'choirBookId' => $book->id,
+        'name' => $book->name,
+        'sortKey' => $book->sort_key,
+        'semanticVersion' => $book->semantic_version,
+        'date' => $book->date->format('Y-m-d'),
+        'targetCopies' => $book->target_copies,
+    ])
+        ->set('pieceType', 'text_library')
+        ->set('selectedLibraryBookId', (string) $entry->chapter->music_library_book_id)
+        ->set('selectedChapterId', (string) $entry->chapter->id)
+        ->set('textLibraryEntryId', (string) $entry->id);
+
+    $ids = $component->instance()->entriesFor('text_library', (string) $entry->chapter->id)->pluck('id');
+    expect($ids->all())->toContain($entry->id)->not->toContain($other->id);
+
+    $component->set('selectedLibraryBookId', '')
+        ->assertSet('selectedChapterId', '')
+        ->assertSet('textLibraryEntryId', '');
 });
 
 test('pieces accessor methods return correct entries', function () {
@@ -402,4 +467,27 @@ test('pieces accessor methods return correct entries', function () {
     expect($musicPiece->music_library_entry->id)->toBe($musicEntry->id);
     expect($textPiece->music_library_entry)->toBeNull();
     expect($musicPiece->text_library_entry)->toBeNull();
+});
+
+test('an open choir book renders compact pieces and preselects the edit picker', function () {
+    $entry = MusicLibraryEntry::factory()->create();
+    $book = ChoirBook::factory()->create();
+    $piece = ChoirBookPiece::factory()->for($book)->create([
+        'type' => ChoirBookPieceType::MusicLibrary,
+        'data' => ['music_library_entry_id' => $entry->id],
+    ]);
+
+    Livewire::actingAs(choirBookManager())->test('choir-book.book', [
+        'choirBookId' => $book->id,
+        'name' => $book->name,
+        'sortKey' => $book->sort_key,
+        'semanticVersion' => $book->semantic_version,
+        'date' => $book->date->format('Y-m-d'),
+        'targetCopies' => $book->target_copies,
+    ])
+        ->call('toggle')
+        ->assertSee($entry->name)
+        ->call('editPiece', $piece->id)
+        ->assertSet('editSelectedChapterId', (string) $entry->chapter->id)
+        ->assertSet('editSelectedLibraryBookId', (string) $entry->chapter->music_library_book_id);
 });
