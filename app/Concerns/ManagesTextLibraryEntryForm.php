@@ -8,6 +8,10 @@ use App\Enums\TextComponentType;
 use App\Models\TextComponent;
 use App\Models\TextLibraryEntry;
 use App\Support\TextLibraryMarkdown;
+
+/**
+ * @phpstan-ignore trait.unused (Used in Livewire blade components)
+ */
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;

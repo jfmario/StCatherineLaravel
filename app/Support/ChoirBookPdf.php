@@ -67,7 +67,7 @@ class ChoirBookPdf
                 }
             }
 
-            $titles = $pieces->map(fn (ChoirBookPiece $piece): string => $this->title($piece, $texts, $musics))->all();
+            $titles = $pieces->map(fn (ChoirBookPiece $piece): string => $this->title($piece, $texts, $musics))->values()->all();
 
             // The contents page length must not change between passes, or recto/verso alignment
             // and page numbers would shift, so the first pass only measures where pieces start.
@@ -168,6 +168,9 @@ class ChoirBookPdf
 
             foreach ($templates as $position => $template) {
                 $size = $mpdf->getTemplateSize($template);
+                if (! is_array($size)) {
+                    continue;
+                }
                 $mpdf->AddPageByArray([
                     'orientation' => $size['width'] > $size['height'] ? 'L' : 'P',
                     'sheet-size' => [min($size['width'], $size['height']), max($size['width'], $size['height'])],
@@ -207,7 +210,7 @@ class ChoirBookPdf
                 return null;
             }
 
-            return collect(range($first, $last))->map(fn (int $page): mixed => $mpdf->importPage($page))->all();
+            return collect(range($first, $last))->map(fn (int $page): mixed => $mpdf->importPage($page))->values()->all();
         } catch (Throwable $exception) {
             report($exception);
 
@@ -256,7 +259,7 @@ class ChoirBookPdf
      */
     private function entryIds(Collection $pieces, ChoirBookPieceType $type, string $key): array
     {
-        return $pieces->where('type', $type)->map(fn (ChoirBookPiece $piece) => $piece->data[$key] ?? null)->filter()->unique()->values()->all();
+        return $pieces->where('type', $type)->map(fn (ChoirBookPiece $piece) => (int) ($piece->data[$key] ?? 0))->filter()->unique()->values()->all();
     }
 
     /**
@@ -288,6 +291,9 @@ class ChoirBookPdf
         try {
             $stream = Storage::disk(MusicLibraryMedia::DISK)->readStream($entry->sheet_music_pdf_path);
             $file = tempnam(sys_get_temp_dir(), 'choirbook');
+            if ($file === false) {
+                return null;
+            }
             $this->tempFiles[] = $file;
             file_put_contents($file, $stream);
 

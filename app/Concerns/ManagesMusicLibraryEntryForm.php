@@ -9,6 +9,10 @@ use Flux\Flux;
 use Illuminate\Validation\Rule;
 
 /**
+ * @phpstan-ignore trait.unused (Used in Livewire blade components)
+ */
+
+/**
  * Shared form state, validation and S3 path scanning for adding and editing music library entries.
  *
  * Expects the using Livewire component to declare `public array $form` and `public ?string $scanWarning`.

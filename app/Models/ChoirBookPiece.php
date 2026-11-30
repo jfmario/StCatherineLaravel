@@ -70,7 +70,7 @@ class ChoirBookPiece extends Model
 
             $entryId = $this->data['text_library_entry_id'] ?? null;
 
-            return $entryId ? TextLibraryEntry::find($entryId) : null;
+            return $entryId ? TextLibraryEntry::query()->find((int) $entryId) : null;
         });
     }
 
@@ -88,7 +88,7 @@ class ChoirBookPiece extends Model
 
             $entryId = $this->data['music_library_entry_id'] ?? null;
 
-            return $entryId ? MusicLibraryEntry::find($entryId) : null;
+            return $entryId ? MusicLibraryEntry::query()->find((int) $entryId) : null;
         });
     }
 }
