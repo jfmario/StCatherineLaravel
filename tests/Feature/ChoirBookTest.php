@@ -75,6 +75,43 @@ test('managers can edit choir books', function () {
     expect($book->fresh()->semantic_version)->toBe('2.0.0');
 });
 
+test('edit form properly initializes with current values when opened multiple times', function () {
+    $manager = choirBookManager();
+    $book = ChoirBook::factory()->create([
+        'name' => 'Original',
+        'sort_key' => 'original-key',
+        'semantic_version' => '1.0.0',
+    ]);
+
+    $component = Livewire::actingAs($manager)->test('choir-book.book', [
+        'choirBookId' => $book->id,
+        'name' => $book->name,
+        'sortKey' => $book->sort_key,
+        'semanticVersion' => $book->semantic_version,
+        'date' => $book->date->format('Y-m-d'),
+        'targetCopies' => $book->target_copies,
+    ]);
+
+    $component->call('edit')
+        ->assertSet('editName', 'Original')
+        ->assertSet('editSortKey', 'original-key')
+        ->assertSet('editSemanticVersion', '1.0.0')
+        ->set('editName', 'Updated')
+        ->set('editSortKey', 'updated-key')
+        ->call('updateChoirBook')
+        ->assertSet('name', 'Updated')
+        ->assertSet('sortKey', 'updated-key');
+
+    $book->refresh();
+    expect($book->name)->toBe('Updated');
+    expect($book->sort_key)->toBe('updated-key');
+
+    $component->call('edit')
+        ->assertSet('editName', 'Updated')
+        ->assertSet('editSortKey', 'updated-key')
+        ->assertSet('editSemanticVersion', '1.0.0');
+});
+
 test('managers can delete choir books', function () {
     $manager = choirBookManager();
     $book = ChoirBook::factory()->create();

@@ -204,6 +204,7 @@ new class extends Component {
 
         $book = ChoirBook::findOrFail($this->choirBookId);
 
+        $this->reset('editName', 'editSortKey', 'editSemanticVersion', 'editDate', 'editTargetCopies');
         $this->editName = $book->name;
         $this->editSortKey = $book->sort_key;
         $this->editSemanticVersion = $book->semantic_version;
@@ -240,6 +241,8 @@ new class extends Component {
         $this->semanticVersion = $book->semantic_version;
         $this->date = $book->date->format('Y-m-d');
         $this->targetCopies = $book->target_copies;
+
+        $this->reset('editName', 'editSortKey', 'editSemanticVersion', 'editDate', 'editTargetCopies');
 
         Flux::modal('edit-choir-book-'.$this->choirBookId)->close();
         Flux::toast(variant: 'success', text: __('Choir book updated.'));
@@ -540,11 +543,11 @@ new class extends Component {
     <flux:modal :name="'edit-choir-book-'.$choirBookId" class="md:w-96">
         <form wire:submit="updateChoirBook" class="space-y-6">
             <flux:heading size="lg">Edit {{ $name }}</flux:heading>
-            <flux:input wire:model="editName" label="Name" required />
-            <flux:input wire:model="editSortKey" label="Sort key" required />
-            <flux:input wire:model="editSemanticVersion" label="Semantic Version" required />
-            <flux:input wire:model="editDate" type="date" label="Date" required />
-            <flux:input wire:model="editTargetCopies" type="number" label="Target Copies" min="1" required />
+            <flux:input wire:model.live="editName" label="Name" required />
+            <flux:input wire:model.live="editSortKey" label="Sort key" required />
+            <flux:input wire:model.live="editSemanticVersion" label="Semantic Version" required />
+            <flux:input wire:model.live="editDate" type="date" label="Date" required />
+            <flux:input wire:model.live="editTargetCopies" type="number" label="Target Copies" min="1" required />
             <div class="flex">
                 <flux:spacer />
                 <flux:button type="submit" variant="primary">Save</flux:button>
