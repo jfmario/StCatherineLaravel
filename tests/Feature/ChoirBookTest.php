@@ -230,6 +230,75 @@ test('managers can reorder pieces with up and down', function () {
     expect($piece1->fresh()->position)->toBe(3);
 });
 
+function insertHeaderPiece(ChoirBook $book, int $anchorId, string $placement, string $title): void
+{
+    Livewire::actingAs(choirBookManager())->test('choir-book.book', [
+        'choirBookId' => $book->id,
+        'name' => $book->name,
+        'semanticVersion' => $book->semantic_version,
+        'date' => $book->date->format('Y-m-d'),
+        'targetCopies' => $book->target_copies,
+    ])
+        ->call('startAddPiece', $anchorId, $placement)
+        ->set('pieceType', 'header')
+        ->set('headerTitle', $title)
+        ->set('headerContent', 'Content')
+        ->call('addPiece')
+        ->assertHasNoErrors();
+}
+
+function pieceTitlesInOrder(ChoirBook $book): array
+{
+    return ChoirBookPiece::query()
+        ->where('choir_book_id', $book->id)
+        ->orderBy('position')
+        ->get()
+        ->map(fn (ChoirBookPiece $piece) => $piece->data['title'])
+        ->all();
+}
+
+test('managers can add a piece before or after an existing piece', function () {
+    $book = ChoirBook::factory()->create();
+    $pieces = collect(['A', 'B', 'C'])->map(fn (string $title, int $index) => ChoirBookPiece::factory()->for($book)->create([
+        'position' => $index + 1,
+        'type' => ChoirBookPieceType::Header,
+        'data' => ['title' => $title, 'content' => 'x'],
+    ]));
+
+    insertHeaderPiece($book, $pieces[1]->id, 'before', 'Before B');
+    expect(pieceTitlesInOrder($book))->toBe(['A', 'Before B', 'B', 'C']);
+
+    insertHeaderPiece($book, $pieces[2]->id, 'after', 'After C');
+    expect(pieceTitlesInOrder($book))->toBe(['A', 'Before B', 'B', 'C', 'After C']);
+
+    insertHeaderPiece($book, $pieces[0]->id, 'before', 'First');
+    expect(pieceTitlesInOrder($book))->toBe(['First', 'A', 'Before B', 'B', 'C', 'After C']);
+});
+
+test('inserting only shifts pieces in the same choir book', function () {
+    $book = ChoirBook::factory()->create();
+    $otherBook = ChoirBook::factory()->create();
+    $anchor = ChoirBookPiece::factory()->for($book)->create(['position' => 1, 'type' => ChoirBookPieceType::Header, 'data' => ['title' => 'A', 'content' => 'x']]);
+    $other = ChoirBookPiece::factory()->for($otherBook)->create(['position' => 1]);
+
+    insertHeaderPiece($book, $anchor->id, 'before', 'New');
+
+    expect($other->fresh()->position)->toBe(1);
+});
+
+test('an anchor piece from another choir book is rejected', function () {
+    $book = ChoirBook::factory()->create();
+    $foreignPiece = ChoirBookPiece::factory()->for(ChoirBook::factory()->create())->create();
+
+    Livewire::actingAs(choirBookManager())->test('choir-book.book', [
+        'choirBookId' => $book->id,
+        'name' => $book->name,
+        'semanticVersion' => $book->semantic_version,
+        'date' => $book->date->format('Y-m-d'),
+        'targetCopies' => $book->target_copies,
+    ])->call('startAddPiece', $foreignPiece->id, 'after')->assertNotFound();
+});
+
 test('mutations are forbidden without the permission', function () {
     $user = User::factory()->create();
     $book = ChoirBook::factory()->create();
@@ -239,6 +308,7 @@ test('mutations are forbidden without the permission', function () {
         ['deleteChoirBook'],
         ['updateChoirBook'],
         ['addPiece'],
+        ['startAddPiece', $piece->id, 'before'],
         ['deletePiece', $piece->id],
         ['updatePiece', $piece->id],
         ['movePieceUp', $piece->id],

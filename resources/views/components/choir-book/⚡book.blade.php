@@ -12,6 +12,7 @@ use App\Support\ChoirBookPdf;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\On;
@@ -40,6 +41,8 @@ new class extends Component {
     public string $pagePreference = '';
     public bool $excludeFromToc = false;
     public string $tocName = '';
+    public int $insertAnchorPieceId = 0;
+    public string $insertPlacement = 'end';
 
     public int $editPieceId = 0;
     public string $editPieceType = '';
@@ -192,6 +195,37 @@ new class extends Component {
         $this->dispatch('choir-book-deleted');
     }
 
+    public function startAddPiece(int $anchorPieceId = 0, string $placement = 'end'): void
+    {
+        $this->authorizeManage();
+
+        abort_unless(in_array($placement, ['before', 'after', 'end'], true), 422);
+
+        if ($anchorPieceId !== 0) {
+            ChoirBookPiece::query()
+                ->where('choir_book_id', $this->choirBookId)
+                ->findOrFail($anchorPieceId);
+        }
+
+        $this->insertAnchorPieceId = $placement === 'end' ? 0 : $anchorPieceId;
+        $this->insertPlacement = $this->insertAnchorPieceId === 0 ? 'end' : $placement;
+
+        $this->resetValidation();
+        Flux::modal('add-piece-'.$this->choirBookId)->show();
+    }
+
+    #[Computed]
+    public function insertAnchorPiece(): ?ChoirBookPiece
+    {
+        if ($this->insertAnchorPieceId === 0) {
+            return null;
+        }
+
+        return ChoirBookPiece::query()
+            ->where('choir_book_id', $this->choirBookId)
+            ->find($this->insertAnchorPieceId);
+    }
+
     public function addPiece(): void
     {
         $this->authorizeManage();
@@ -233,22 +267,35 @@ new class extends Component {
             }
         }
 
-        $nextPosition = ChoirBookPiece::query()
-            ->where('choir_book_id', $this->choirBookId)
-            ->max('position') + 1;
+        DB::transaction(function () use ($validated, $data): void {
+            $anchor = $this->insertAnchorPiece;
 
-        ChoirBookPiece::create([
-            'choir_book_id' => $this->choirBookId,
-            'position' => $nextPosition ?: 1,
-            'type' => $validated['pieceType'],
-            'data' => $data,
-            'page_preference' => filled($validated['pagePreference'] ?? null) ? $validated['pagePreference'] : null,
-            'exclude_from_toc' => $this->excludeFromToc,
-            'toc_name' => filled($validated['tocName'] ?? null) ? $validated['tocName'] : null,
-        ]);
+            if ($anchor !== null && $this->insertPlacement !== 'end') {
+                $position = $this->insertPlacement === 'before' ? $anchor->position : $anchor->position + 1;
 
-        unset($this->pieces);
-        $this->reset('pieceType', 'headerTitle', 'headerContent', 'textLibraryEntryId', 'musicLibraryEntryId', 'pageStart', 'pageEnd', 'pagePreference', 'excludeFromToc', 'tocName');
+                ChoirBookPiece::query()
+                    ->where('choir_book_id', $this->choirBookId)
+                    ->where('position', '>=', $position)
+                    ->increment('position');
+            } else {
+                $position = ChoirBookPiece::query()
+                    ->where('choir_book_id', $this->choirBookId)
+                    ->max('position') + 1;
+            }
+
+            ChoirBookPiece::create([
+                'choir_book_id' => $this->choirBookId,
+                'position' => $position,
+                'type' => $validated['pieceType'],
+                'data' => $data,
+                'page_preference' => filled($validated['pagePreference'] ?? null) ? $validated['pagePreference'] : null,
+                'exclude_from_toc' => $this->excludeFromToc,
+                'toc_name' => filled($validated['tocName'] ?? null) ? $validated['tocName'] : null,
+            ]);
+        });
+
+        unset($this->pieces, $this->insertAnchorPiece);
+        $this->reset('pieceType', 'headerTitle', 'headerContent', 'textLibraryEntryId', 'musicLibraryEntryId', 'pageStart', 'pageEnd', 'pagePreference', 'excludeFromToc', 'tocName', 'insertAnchorPieceId', 'insertPlacement');
 
         Flux::modal('add-piece-'.$this->choirBookId)->close();
         Flux::toast(variant: 'success', text: __('Piece added.'));
@@ -485,6 +532,13 @@ new class extends Component {
                         </div>
                     </div>
                     <div class="flex gap-1">
+                        <flux:dropdown>
+                            <flux:button size="xs" variant="ghost" icon="plus" aria-label="Add piece near this one" />
+                            <flux:menu>
+                                <flux:menu.item icon="arrow-up" wire:click="startAddPiece({{ $piece->id }}, 'before')">Add before</flux:menu.item>
+                                <flux:menu.item icon="arrow-down" wire:click="startAddPiece({{ $piece->id }}, 'after')">Add after</flux:menu.item>
+                            </flux:menu>
+                        </flux:dropdown>
                         <flux:button size="xs" variant="ghost" icon="pencil-square" wire:click="editPiece({{ $piece->id }})" aria-label="Edit piece" />
                         <flux:modal.trigger :name="'delete-piece-'.$piece->id">
                             <flux:button size="xs" variant="ghost" icon="trash" aria-label="Delete piece" />
@@ -553,9 +607,7 @@ new class extends Component {
                 <flux:text>No pieces yet.</flux:text>
             @endforelse
 
-            <flux:modal.trigger :name="'add-piece-'.$choirBookId">
-                <flux:button size="sm" icon="plus" class="mt-2">Add Piece</flux:button>
-            </flux:modal.trigger>
+            <flux:button size="sm" icon="plus" class="mt-2" wire:click="startAddPiece">Add Piece</flux:button>
 
             <flux:modal :name="'add-piece-'.$choirBookId" class="md:w-96">
                 <form wire:submit="addPiece" class="space-y-6">
@@ -599,7 +651,13 @@ new class extends Component {
 
                     <flux:checkbox wire:model="excludeFromToc" label="Exclude from table of contents" />
 
-                    <flux:text size="sm" class="opacity-80">Piece will be added to the end. Use arrows to reorder.</flux:text>
+                    <flux:text size="sm" class="opacity-80">
+                        @if ($this->insertAnchorPiece && $insertPlacement !== 'end')
+                            Piece will be added {{ $insertPlacement }} #{{ $this->insertAnchorPiece->position }}. Use arrows to reorder.
+                        @else
+                            Piece will be added to the end. Use arrows to reorder.
+                        @endif
+                    </flux:text>
 
                     <div class="flex">
                         <flux:spacer />
