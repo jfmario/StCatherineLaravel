@@ -372,6 +372,8 @@ new class extends Component {
 
         $piece = ChoirBookPiece::findOrFail($pieceId);
 
+        $this->reset('editHeaderTitle', 'editHeaderContent', 'editSelectedLibraryBookId', 'editSelectedChapterId', 'editTextLibraryEntryId', 'editMusicLibraryEntryId', 'editPageStart', 'editPageEnd');
+
         $this->editPieceId = $piece->id;
         $this->editPieceType = $piece->type->value;
         $this->editPagePreference = $piece->page_preference?->value ?? '';
@@ -398,6 +400,8 @@ new class extends Component {
     public function updatePiece(int $pieceId): void
     {
         $this->authorizeManage();
+
+        abort_unless($pieceId === $this->editPieceId, 422);
 
         $rules = [
             'editPagePreference' => ['nullable', 'string', 'in:recto,verso'],
@@ -605,6 +609,7 @@ new class extends Component {
                 </div>
 
                 <flux:modal :name="'edit-piece-'.$piece->id" class="md:w-96">
+                    @if ($editPieceId === $piece->id)
                     <form wire:submit="updatePiece({{ $piece->id }})" class="space-y-6">
                         <flux:heading size="lg">Edit Piece</flux:heading>
 
@@ -656,6 +661,7 @@ new class extends Component {
                             <flux:button type="submit" variant="primary">Save</flux:button>
                         </div>
                     </form>
+                    @endif
                 </flux:modal>
 
                 <flux:modal :name="'delete-piece-'.$piece->id" class="md:w-96">
