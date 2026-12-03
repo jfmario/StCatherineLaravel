@@ -4,16 +4,8 @@
     $label ??= 'Insert component here';
 @endphp
 
-@if ($draft !== null && $draftPosition === $position)
-    <flux:card class="space-y-3 border-dashed p-4" wire:key="draft-{{ $draft['key'] }}">
-        <flux:badge size="sm" :icon="TextComponentType::from($draft['type'])->icon()">New {{ strtolower(TextComponentType::from($draft['type'])->label()) }}</flux:badge>
-        <x-text-library.component-fields :type="TextComponentType::from($draft['type'])" path="draft" />
-        <div class="flex gap-2">
-            <flux:spacer />
-            <flux:button type="button" size="sm" variant="ghost" wire:click="cancelInlineAdd">Cancel</flux:button>
-            <flux:button type="button" size="sm" variant="primary" wire:click="saveInlineAdd">Add</flux:button>
-        </div>
-    </flux:card>
+@if ($draft !== null && $editingComponentId === null && $draftPosition === $position)
+    @include('components.text-library.inline-editor')
 @else
     <div class="{{ $always ? '' : 'group/insert relative flex h-3 items-center' }}" wire:key="insert-{{ $position }}">
         @unless ($always)

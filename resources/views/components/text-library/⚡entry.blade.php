@@ -21,13 +21,12 @@ new class extends Component {
     public string $editPdfDisplayName = '';
     public string $editSortKey = '';
 
-    /** @var array<int, array<string, mixed>> */
-    public array $components = [];
-
     /** @var array<string, mixed>|null */
     public ?array $draft = null;
 
     public int $draftPosition = 0;
+
+    public ?int $editingComponentId = null;
 
     /**
      * The entry and its components are only fetched once it is opened.
@@ -47,31 +46,34 @@ new class extends Component {
     }
 
     /**
-     * Load the entry and its components into the editor and open it.
+     * Load the entry details into the editor and open it.
      */
     public function edit(): void
     {
         $this->authorizeManageTextLibrary();
 
-        $entry = TextLibraryEntry::with('components')->findOrFail($this->entryId);
+        $entry = TextLibraryEntry::findOrFail($this->entryId);
 
         $this->editName = $entry->name;
         $this->editPdfDisplayName = $entry->pdf_display_name ?? '';
         $this->editSortKey = $entry->sort_key;
-        $this->loadComponents($entry);
         $this->resetValidation();
 
         Flux::modal('edit-entry-'.$this->entryId)->show();
     }
 
     /**
-     * Save the entry details and its components.
+     * Save the entry details.
      */
     public function updateEntry(): void
     {
         $this->authorizeManageTextLibrary();
 
-        $validated = $this->validate($this->entryRules());
+        $validated = $this->validate([
+            'editName' => ['required', 'string', 'max:255'],
+            'editPdfDisplayName' => ['nullable', 'string', 'max:255'],
+            'editSortKey' => ['required', 'string', 'max:255'],
+        ]);
 
         $entry = TextLibraryEntry::findOrFail($this->entryId);
         $entry->update([
@@ -79,7 +81,6 @@ new class extends Component {
             'pdf_display_name' => $validated['editPdfDisplayName'],
             'sort_key' => $validated['editSortKey'],
         ]);
-        $this->saveComponents($entry);
 
         $this->name = $entry->name;
         $this->sortKey = $entry->sort_key;
@@ -139,7 +140,7 @@ new class extends Component {
             </div>
         </flux:modal>
 
-        <flux:modal :name="'edit-entry-'.$entryId" variant="flyout" class="w-full md:max-w-2xl">
+        <flux:modal :name="'edit-entry-'.$entryId" variant="flyout" class="w-full md:max-w-lg">
             <form wire:submit="updateEntry" class="space-y-6">
                 <flux:heading size="lg">Edit {{ $name }}</flux:heading>
 
@@ -149,46 +150,6 @@ new class extends Component {
                         <flux:input wire:model="editSortKey" label="Sort key" required />
                     </div>
                     <flux:input wire:model="editPdfDisplayName" label="PDF Display Name (optional)" description="When set, this name will be used in PDFs instead of the regular name" />
-                </div>
-
-                <div class="space-y-3">
-                    <div class="flex items-center justify-between">
-                        <flux:heading>Components</flux:heading>
-                        <flux:dropdown>
-                            <flux:button size="sm" icon="plus" icon:trailing="chevron-down">Add component</flux:button>
-                            <flux:menu>
-                                @foreach (TextComponentType::cases() as $type)
-                                    <flux:menu.item :icon="$type->icon()" wire:click="addComponent('{{ $type->value }}')">{{ $type->label() }}</flux:menu.item>
-                                @endforeach
-                            </flux:menu>
-                        </flux:dropdown>
-                    </div>
-
-                    @error('components')
-                        <flux:text class="text-red-500">{{ $message }}</flux:text>
-                    @enderror
-
-                    <div wire:sort="sortComponent" class="space-y-3">
-                        @forelse ($components as $index => $row)
-                            @php($type = TextComponentType::from($row['type']))
-                            <flux:card wire:key="component-{{ $row['key'] }}" wire:sort:item="{{ $row['key'] }}" class="space-y-3 p-4">
-                                <div class="flex items-center gap-2">
-                                    <span wire:sort:handle class="cursor-grab text-zinc-400" aria-label="Drag to reorder">
-                                        <flux:icon.bars-2 class="size-5" />
-                                    </span>
-                                    <flux:badge size="sm" :icon="$type->icon()">{{ $type->label() }}</flux:badge>
-                                    <flux:spacer />
-                                    <flux:button type="button" size="xs" variant="ghost" icon="arrow-up" wire:click="moveComponent('{{ $row['key'] }}', -1)" :disabled="$loop->first" aria-label="Move up" />
-                                    <flux:button type="button" size="xs" variant="ghost" icon="arrow-down" wire:click="moveComponent('{{ $row['key'] }}', 1)" :disabled="$loop->last" aria-label="Move down" />
-                                    <flux:button type="button" size="xs" variant="ghost" icon="trash" wire:click="removeComponent('{{ $row['key'] }}')" aria-label="Remove component" />
-                                </div>
-
-                                <x-text-library.component-fields :type="$type" :path="'components.'.$index" />
-                            </flux:card>
-                        @empty
-                            <flux:text>No components yet. Use "Add component" to start.</flux:text>
-                        @endforelse
-                    </div>
                 </div>
 
                 <div class="flex gap-2">
@@ -211,7 +172,18 @@ new class extends Component {
                     @include('components.text-library.inline-insert', ['position' => $position])
                 @endif
 
-                <div wire:key="part-{{ $part->id }}">
+                @if ($canManage && $draft !== null && $editingComponentId === $part->id)
+                    @include('components.text-library.inline-editor')
+                @else
+                <div wire:key="part-{{ $part->id }}" class="group/part relative">
+                    @if ($canManage)
+                        <div class="absolute top-0 right-0 flex gap-0.5 rounded-md bg-white/90 opacity-0 transition-opacity group-hover/part:opacity-100 group-focus-within/part:opacity-100 max-md:opacity-100 dark:bg-zinc-900/90">
+                            <flux:button type="button" size="xs" variant="ghost" icon="arrow-up" wire:click="moveSavedComponent({{ $part->id }}, -1)" :disabled="$loop->first" aria-label="Move up" />
+                            <flux:button type="button" size="xs" variant="ghost" icon="arrow-down" wire:click="moveSavedComponent({{ $part->id }}, 1)" :disabled="$loop->last" aria-label="Move down" />
+                            <flux:button type="button" size="xs" variant="ghost" icon="pencil-square" wire:click="startInlineEdit({{ $part->id }})" aria-label="Edit component" />
+                            <flux:button type="button" size="xs" variant="ghost" icon="trash" wire:click="deleteComponent({{ $part->id }})" wire:confirm="Delete this component? This cannot be undone." aria-label="Delete component" />
+                        </div>
+                    @endif
                 @switch($part->type)
                     @case(TextComponentType::Header)
                         <flux:heading size="lg" level="5">{{ $part->text }}</flux:heading>
@@ -239,6 +211,7 @@ new class extends Component {
                         @break
                 @endswitch
                 </div>
+                @endif
             @endforeach
 
             @if ($parts->isEmpty() && ! $canManage)

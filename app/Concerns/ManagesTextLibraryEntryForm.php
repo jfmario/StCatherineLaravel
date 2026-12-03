@@ -13,9 +13,9 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 /**
- * Component list editing for text library entries.
+ * Inline component editing for text library entries.
  *
- * Expects the using Livewire component to declare `int $entryId`, `?array $draft`, `int $draftPosition` and `public array $components`, where each row has
+ * Expects the using Livewire component to declare `int $entryId`, `?array $draft`, `int $draftPosition` and `?int $editingComponentId`. A draft row has
  * the keys key, id, type, text, speaker, response_speaker and response_text.
  */
 trait ManagesTextLibraryEntryForm
@@ -39,74 +39,6 @@ trait ManagesTextLibraryEntryForm
     }
 
     /**
-     * Append a blank component of the given type.
-     */
-    public function addComponent(string $type): void
-    {
-        $this->authorizeManageTextLibrary();
-
-        $this->components[] = $this->blankComponent(TextComponentType::from($type));
-    }
-
-    /**
-     * Remove a component from the unsaved list.
-     */
-    public function removeComponent(string $key): void
-    {
-        $this->authorizeManageTextLibrary();
-
-        $this->components = array_values(array_filter(
-            $this->components,
-            fn (array $component): bool => $component['key'] !== $key,
-        ));
-    }
-
-    /**
-     * Move a component to a new index in the unsaved list (drag and drop).
-     */
-    public function sortComponent(string $key, int $position): void
-    {
-        $this->authorizeManageTextLibrary();
-
-        $from = array_search($key, array_column($this->components, 'key'), true);
-
-        if ($from === false) {
-            return;
-        }
-
-        $moved = array_splice($this->components, $from, 1);
-        array_splice($this->components, max(0, min($position, count($this->components))), 0, $moved);
-    }
-
-    /**
-     * Move a component one step up or down (keyboard friendly alternative to dragging).
-     */
-    public function moveComponent(string $key, int $direction): void
-    {
-        $from = array_search($key, array_column($this->components, 'key'), true);
-
-        if ($from !== false) {
-            $this->sortComponent($key, $from + ($direction < 0 ? -1 : 1));
-        }
-    }
-
-    /**
-     * Load the entry's saved components into the editable list.
-     */
-    protected function loadComponents(TextLibraryEntry $entry): void
-    {
-        $this->components = $entry->components->map(fn (TextComponent $component): array => [
-            'key' => (string) Str::uuid(),
-            'id' => $component->id,
-            'type' => $component->type->value,
-            'text' => $component->text,
-            'speaker' => $component->speaker?->value ?? '',
-            'response_speaker' => $component->response_speaker?->value ?? '',
-            'response_text' => $component->response_text ?? '',
-        ])->all();
-    }
-
-    /**
      * @return array<string, mixed>
      */
     protected function blankComponent(TextComponentType $type): array
@@ -120,27 +52,6 @@ trait ManagesTextLibraryEntryForm
             'response_speaker' => '',
             'response_text' => '',
         ];
-    }
-
-    /**
-     * Validation rules for the entry fields and every component row, depending on its type.
-     *
-     * @return array<string, mixed>
-     */
-    protected function entryRules(): array
-    {
-        $rules = [
-            'editName' => ['required', 'string', 'max:255'],
-            'editPdfDisplayName' => ['nullable', 'string', 'max:255'],
-            'editSortKey' => ['required', 'string', 'max:255'],
-            'components' => ['array', 'max:200'],
-        ];
-
-        foreach ($this->components as $index => $component) {
-            $rules = [...$rules, ...$this->componentRules("components.$index", $component)];
-        }
-
-        return $rules;
     }
 
     /**
@@ -195,16 +106,43 @@ trait ManagesTextLibraryEntryForm
         $this->authorizeManageTextLibrary();
 
         $this->resetValidation();
+        $this->editingComponentId = null;
         $this->draft = $this->blankComponent(TextComponentType::from($type));
         $this->draftPosition = $position;
     }
 
     /**
-     * Discard the inline draft.
+     * Start editing a saved component in place.
      */
-    public function cancelInlineAdd(): void
+    public function startInlineEdit(int $componentId): void
+    {
+        $this->authorizeManageTextLibrary();
+
+        $component = TextComponent::query()
+            ->where('text_library_entry_id', $this->entryId)
+            ->findOrFail($componentId);
+
+        $this->resetValidation();
+        $this->editingComponentId = $component->id;
+        $this->draftPosition = $component->position;
+        $this->draft = [
+            'key' => (string) Str::uuid(),
+            'id' => $component->id,
+            'type' => $component->type->value,
+            'text' => $component->text,
+            'speaker' => $component->speaker?->value ?? '',
+            'response_speaker' => $component->response_speaker?->value ?? '',
+            'response_text' => $component->response_text ?? '',
+        ];
+    }
+
+    /**
+     * Discard the inline draft, whether it is a new component or an edit.
+     */
+    public function cancelInlineDraft(): void
     {
         $this->draft = null;
+        $this->editingComponentId = null;
         $this->resetValidation();
     }
 
@@ -215,7 +153,7 @@ trait ManagesTextLibraryEntryForm
     {
         $this->authorizeManageTextLibrary();
 
-        if ($this->draft === null) {
+        if ($this->draft === null || $this->editingComponentId !== null) {
             return;
         }
 
@@ -234,30 +172,82 @@ trait ManagesTextLibraryEntryForm
     }
 
     /**
-     * Persist the component list: update kept rows, create new ones, delete removed ones.
-     * Position follows list order; columns a type does not use are stored as null.
+     * Save the inline edit to the component being edited.
      */
-    protected function saveComponents(TextLibraryEntry $entry): void
+    public function saveInlineEdit(): void
     {
-        DB::transaction(function () use ($entry): void {
-            $existing = $entry->components()->get()->keyBy('id');
+        $this->authorizeManageTextLibrary();
 
-            $keptIds = [];
+        if ($this->draft === null || $this->editingComponentId === null) {
+            return;
+        }
 
-            foreach (array_values($this->components) as $position => $row) {
-                $attributes = $this->componentAttributes($row, $position);
+        $this->validate($this->componentRules('draft', $this->draft));
 
-                $component = $row['id'] !== null ? $existing->get($row['id']) : null;
+        $component = TextComponent::query()
+            ->where('text_library_entry_id', $this->entryId)
+            ->findOrFail($this->editingComponentId);
 
-                if ($component) {
-                    $component->update($attributes);
-                    $keptIds[] = $component->id;
-                } else {
-                    $keptIds[] = $entry->components()->create($attributes)->id;
-                }
+        $component->update($this->componentAttributes($this->draft, $component->position));
+
+        $this->cancelInlineDraft();
+        unset($this->entry);
+    }
+
+    /**
+     * Delete a saved component and close the gap in positions.
+     */
+    public function deleteComponent(int $componentId): void
+    {
+        $this->authorizeManageTextLibrary();
+
+        DB::transaction(function () use ($componentId): void {
+            $entry = TextLibraryEntry::findOrFail($this->entryId);
+
+            $entry->components()->findOrFail($componentId)->delete();
+
+            $this->renumberComponents($entry);
+        });
+
+        $this->cancelInlineDraft();
+        unset($this->entry);
+    }
+
+    /**
+     * Move a saved component one step up or down by swapping with its neighbour.
+     */
+    public function moveSavedComponent(int $componentId, int $direction): void
+    {
+        $this->authorizeManageTextLibrary();
+
+        DB::transaction(function () use ($componentId, $direction): void {
+            $entry = TextLibraryEntry::findOrFail($this->entryId);
+            $ids = $entry->components()->orderBy('position')->orderBy('id')->pluck('id')->all();
+
+            $from = array_search($componentId, $ids, true);
+            $to = $from === false ? false : $from + ($direction < 0 ? -1 : 1);
+
+            if ($from === false || $to < 0 || $to >= count($ids)) {
+                return;
             }
 
-            $entry->components()->whereNotIn('id', $keptIds)->delete();
+            [$ids[$from], $ids[$to]] = [$ids[$to], $ids[$from]];
+
+            foreach ($ids as $position => $id) {
+                $entry->components()->whereKey($id)->update(['position' => $position]);
+            }
         });
+
+        $this->cancelInlineDraft();
+        unset($this->entry);
+    }
+
+    /**
+     * Make positions contiguous, preserving the current order.
+     */
+    protected function renumberComponents(TextLibraryEntry $entry): void
+    {
+        $entry->components()->orderBy('position')->orderBy('id')->pluck('id')
+            ->each(fn (int $id, int $position) => $entry->components()->whereKey($id)->update(['position' => $position]));
     }
 }

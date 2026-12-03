@@ -92,7 +92,7 @@ test('mutations are forbidden without the permission', function () {
 
     entryEditor($entry, $user)->call('edit')->assertForbidden();
     entryEditor($entry, $user)->call('deleteEntry')->assertForbidden();
-    entryEditor($entry, $user)->call('addComponent', 'header')->assertForbidden();
+    entryEditor($entry, $user)->call('startInlineAdd', 'header', 0)->assertForbidden();
     entryEditor($entry, $user)->call('previewMarkdown', '**x**')->assertForbidden();
     Livewire::actingAs($user)->test('text-library.book', ['bookId' => 1, 'name' => 'x', 'sortKey' => 'x'])->call('deleteBook')->assertForbidden();
 });
@@ -105,87 +105,87 @@ test('deleting a chapter or book cascades to text entries and components', funct
     expect(TextLibraryEntry::count())->toBe(0)->and(TextComponent::count())->toBe(0);
 });
 
-test('each component type saves only its own fields in list order', function () {
+test('a saved component can be edited inline and only its own fields are kept', function () {
     $entry = TextLibraryEntry::factory()->create();
+    $component = TextComponent::factory()->for($entry, 'entry')->prayerResponse(Speaker::Priest, Speaker::PeopleAndChoir)
+        ->create(['text' => 'Old', 'response_text' => 'Amen', 'position' => 0]);
 
     entryEditor($entry)
-        ->call('edit')
-        ->call('addComponent', TextComponentType::Header->value)
-        ->call('addComponent', TextComponentType::PlainText->value)
-        ->call('addComponent', TextComponentType::SpeakerText->value)
-        ->call('addComponent', TextComponentType::PrayerResponse->value)
-        ->set('components.0.text', 'Litany')
-        ->set('components.1.text', 'Plain **text**')
-        ->set('components.2.text', 'Peace be with you')
-        ->set('components.2.speaker', Speaker::Priest->value)
-        ->set('components.3.text', 'Let us pray')
-        ->set('components.3.speaker', Speaker::DeaconOrPriest->value)
-        ->set('components.3.response_text', 'Lord, have mercy')
-        ->set('components.3.response_speaker', Speaker::PeopleAndChoir->value)
-        ->call('updateEntry')
-        ->assertHasNoErrors();
+        ->call('toggle')
+        ->call('startInlineEdit', $component->id)
+        ->assertSet('editingComponentId', $component->id)
+        ->assertSet('draft.text', 'Old')
+        ->set('draft.text', 'New prayer')
+        ->set('draft.response_text', 'So be it')
+        ->set('draft.speaker', Speaker::Reader->value)
+        ->call('saveInlineEdit')
+        ->assertHasNoErrors()
+        ->assertSet('draft', null)
+        ->assertSet('editingComponentId', null)
+        ->assertSee('New prayer');
 
-    $components = $entry->components()->get();
+    $component->refresh();
 
-    expect($components->pluck('type')->all())->toBe(TextComponentType::cases())
-        ->and($components->pluck('position')->all())->toBe([0, 1, 2, 3])
-        ->and($components[0]->speaker)->toBeNull()
-        ->and($components[1]->speaker)->toBeNull()->and($components[1]->response_text)->toBeNull()
-        ->and($components[2]->speaker)->toBe(Speaker::Priest)->and($components[2]->response_speaker)->toBeNull()
-        ->and($components[3]->speaker)->toBe(Speaker::DeaconOrPriest)
-        ->and($components[3]->response_speaker)->toBe(Speaker::PeopleAndChoir)
-        ->and($components[3]->response_text)->toBe('Lord, have mercy');
+    expect($component->text)->toBe('New prayer')
+        ->and($component->response_text)->toBe('So be it')
+        ->and($component->speaker)->toBe(Speaker::Reader)
+        ->and($component->position)->toBe(0)
+        ->and($entry->components()->count())->toBe(1);
 });
 
-test('speaker and response fields are required for the types that use them', function () {
+test('inline edit validates by type and can be cancelled', function () {
     $entry = TextLibraryEntry::factory()->create();
+    $component = TextComponent::factory()->for($entry, 'entry')->prayerResponse(Speaker::Priest, Speaker::PeopleAndChoir)
+        ->create(['text' => 'Keep', 'position' => 0]);
 
     entryEditor($entry)
-        ->call('edit')
-        ->call('addComponent', TextComponentType::SpeakerText->value)
-        ->call('addComponent', TextComponentType::PrayerResponse->value)
-        ->set('components.0.text', 'x')
-        ->set('components.1.text', 'y')
-        ->set('components.1.speaker', 'bogus')
-        ->call('updateEntry')
-        ->assertHasErrors(['components.0.speaker', 'components.1.speaker', 'components.1.response_speaker', 'components.1.response_text']);
+        ->call('startInlineEdit', $component->id)
+        ->set('draft.text', '')
+        ->set('draft.speaker', 'bogus')
+        ->set('draft.response_speaker', '')
+        ->call('saveInlineEdit')
+        ->assertHasErrors(['draft.text', 'draft.speaker', 'draft.response_speaker'])
+        ->call('cancelInlineDraft')
+        ->assertSet('draft', null)
+        ->assertSet('editingComponentId', null);
 
-    expect($entry->components()->count())->toBe(0);
+    expect($component->fresh()->text)->toBe('Keep');
 });
 
-test('reordering and removal persist only on save', function () {
+test('inline edit, delete and move are permission gated and scoped to the entry', function () {
     $entry = TextLibraryEntry::factory()->create();
-    foreach (['A', 'B', 'C'] as $position => $text) {
-        TextComponent::factory()->for($entry, 'entry')->create(['text' => $text, 'position' => $position]);
-    }
-
-    $editor = entryEditor($entry)->call('edit');
-    $keyOf = fn (int $index): string => $editor->get("components.$index.key");
-
-    $editor->call('sortComponent', $keyOf(2), 0)
-        ->call('moveComponent', $keyOf(1), 1)
-        ->call('removeComponent', $keyOf(2));
-
-    expect($entry->components()->pluck('text')->all())->toBe(['A', 'B', 'C']);
-
-    $editor->call('updateEntry')->assertHasNoErrors();
-
-    expect($entry->components()->pluck('text')->all())->toBe(['C', 'B'])
-        ->and(TextComponent::count())->toBe(2);
-});
-
-test('forged component ids from another entry are not updated', function () {
-    $entry = TextLibraryEntry::factory()->create();
+    $mine = TextComponent::factory()->for($entry, 'entry')->create(['text' => 'mine', 'position' => 0]);
     $other = TextComponent::factory()->create(['text' => 'untouched']);
 
-    entryEditor($entry)
-        ->call('edit')
-        ->call('addComponent', TextComponentType::PlainText->value)
-        ->set('components.0.id', $other->id)
-        ->set('components.0.text', 'hijack')
-        ->call('updateEntry');
+    $guest = User::factory()->create();
+    entryEditor($entry, $guest)->call('startInlineEdit', $mine->id)->assertForbidden();
+    entryEditor($entry, $guest)->call('saveInlineEdit')->assertForbidden();
+    entryEditor($entry, $guest)->call('deleteComponent', $mine->id)->assertForbidden();
+    entryEditor($entry, $guest)->call('moveSavedComponent', $mine->id, 1)->assertForbidden();
 
-    expect($other->fresh()->text)->toBe('untouched')->and($entry->components()->count())->toBe(1);
+    entryEditor($entry)->call('startInlineEdit', $other->id)->assertNotFound();
+    entryEditor($entry)->call('deleteComponent', $other->id)->assertNotFound();
+
+    expect($other->fresh()->text)->toBe('untouched')->and($mine->fresh())->not->toBeNull();
+});
+
+test('saved components can be moved and deleted with positions kept contiguous', function () {
+    $entry = TextLibraryEntry::factory()->create();
+    $components = collect(['A', 'B', 'C'])->map(
+        fn (string $text, int $position) => TextComponent::factory()->for($entry, 'entry')->create(['text' => $text, 'position' => $position])
+    );
+
+    $editor = entryEditor($entry)->call('toggle');
+
+    $editor->call('moveSavedComponent', $components[2]->id, -1);
+    expect($entry->components()->orderBy('position')->pluck('text')->all())->toBe(['A', 'C', 'B']);
+
+    $editor->call('moveSavedComponent', $components[0]->id, -1);
+    expect($entry->components()->orderBy('position')->pluck('text')->all())->toBe(['A', 'C', 'B']);
+
+    $editor->call('deleteComponent', $components[0]->id);
+    expect($entry->components()->orderBy('position')->pluck('text')->all())->toBe(['C', 'B'])
+        ->and($entry->components()->orderBy('position')->pluck('position')->all())->toBe([0, 1]);
 });
 
 test('markdown preview and display strip raw html and unsafe links', function () {
@@ -238,7 +238,7 @@ test('inline add validates by type, can be cancelled and is permission gated', f
         ->call('startInlineAdd', TextComponentType::PrayerResponse->value, 0)
         ->call('saveInlineAdd')
         ->assertHasErrors(['draft.text', 'draft.speaker', 'draft.response_speaker', 'draft.response_text'])
-        ->call('cancelInlineAdd')
+        ->call('cancelInlineDraft')
         ->assertSet('draft', null);
 
     expect($entry->components()->count())->toBe(0);
