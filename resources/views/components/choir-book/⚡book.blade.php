@@ -52,6 +52,7 @@ new class extends Component {
 
     public int $editPieceId = 0;
     public string $editPieceType = '';
+    public string $editPosition = '';
     public string $editHeaderTitle = '';
     public string $editHeaderContent = '';
     public string $editSelectedLibraryBookId = '';
@@ -376,6 +377,7 @@ new class extends Component {
 
         $this->editPieceId = $piece->id;
         $this->editPieceType = $piece->type->value;
+        $this->editPosition = (string) $piece->position;
         $this->editPagePreference = $piece->page_preference?->value ?? '';
         $this->editExcludeFromToc = $piece->exclude_from_toc;
         $this->editTocName = $piece->toc_name ?? '';
@@ -404,6 +406,7 @@ new class extends Component {
         abort_unless($pieceId === $this->editPieceId, 422);
 
         $rules = [
+            'editPosition' => ['required', 'integer', 'min:1'],
             'editPagePreference' => ['nullable', 'string', 'in:recto,verso'],
             'editTocName' => ['nullable', 'string', 'max:255'],
         ];
@@ -441,12 +444,40 @@ new class extends Component {
             }
         }
 
-        $piece->update([
-            'data' => $data,
-            'page_preference' => filled($validated['editPagePreference'] ?? null) ? $validated['editPagePreference'] : null,
-            'exclude_from_toc' => $this->editExcludeFromToc,
-            'toc_name' => filled($validated['editTocName'] ?? null) ? $validated['editTocName'] : null,
-        ]);
+        DB::transaction(function () use ($piece, $validated, $data): void {
+            $newPosition = (int) $validated['editPosition'];
+            $oldPosition = $piece->position;
+
+            if ($newPosition !== $oldPosition) {
+                $maxPosition = ChoirBookPiece::query()
+                    ->where('choir_book_id', $this->choirBookId)
+                    ->max('position');
+
+                $newPosition = min($newPosition, $maxPosition);
+
+                if ($newPosition < $oldPosition) {
+                    ChoirBookPiece::query()
+                        ->where('choir_book_id', $this->choirBookId)
+                        ->where('position', '>=', $newPosition)
+                        ->where('position', '<', $oldPosition)
+                        ->increment('position');
+                } elseif ($newPosition > $oldPosition) {
+                    ChoirBookPiece::query()
+                        ->where('choir_book_id', $this->choirBookId)
+                        ->where('position', '>', $oldPosition)
+                        ->where('position', '<=', $newPosition)
+                        ->decrement('position');
+                }
+            }
+
+            $piece->update([
+                'position' => $newPosition,
+                'data' => $data,
+                'page_preference' => filled($validated['editPagePreference'] ?? null) ? $validated['editPagePreference'] : null,
+                'exclude_from_toc' => $this->editExcludeFromToc,
+                'toc_name' => filled($validated['editTocName'] ?? null) ? $validated['editTocName'] : null,
+            ]);
+        });
 
         unset($this->pieces);
         Flux::modal('edit-piece-'.$pieceId)->close();
@@ -612,6 +643,8 @@ new class extends Component {
                     @if ($editPieceId === $piece->id)
                     <form wire:submit="updatePiece({{ $piece->id }})" class="space-y-6">
                         <flux:heading size="lg">Edit Piece</flux:heading>
+
+                        <flux:input wire:model="editPosition" type="number" label="Position (Sort Key)" min="1" required description="The order position of this piece in the choir book." />
 
                         @if ($piece->type === \App\Enums\ChoirBookPieceType::Header)
                             <flux:input wire:model="editHeaderTitle" label="Title" required />
