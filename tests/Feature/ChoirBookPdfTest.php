@@ -55,6 +55,22 @@ function pdfPageCount(string $pdf): int
     }
 }
 
+/**
+ * Decompressed page content streams of the pdf that draw an imported page template.
+ *
+ * @return list<string>
+ */
+function templatePageStreams(string $pdf): array
+{
+    preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $pdf, $matches);
+
+    return collect($matches[1])
+        ->map(fn (string $stream): string|false => @gzuncompress($stream))
+        ->filter(fn (string|false $stream): bool => $stream !== false && preg_match('/\/TPL\d+ Do/', $stream) === 1)
+        ->values()
+        ->all();
+}
+
 function musicPiece(ChoirBook $book, int $position, array $data = [], ?PagePreference $preference = null): ChoirBookPiece
 {
     $entry = MusicLibraryEntry::factory()->create(['sheet_music_pdf_path' => 'scores/piece-'.$position.'.pdf']);
@@ -120,6 +136,20 @@ test('recto pieces start on an odd page by inserting a blank page', function () 
 
     // cover, blank after cover, contents, alignment blank, header, alignment blank for recto music, music
     expect(pdfPageCount($pdf))->toBe(7);
+});
+
+test('page numbers on imported music pages are drawn after the imported page so they stay visible', function () {
+    $book = ChoirBook::factory()->create();
+    ChoirBookPiece::factory()->header()->create(['choir_book_id' => $book->id, 'position' => 1, 'page_preference' => null]);
+    $music = musicPiece($book, 2);
+    Storage::disk(MusicLibraryMedia::DISK)->put($music->music_library_entry->sheet_music_pdf_path, fixturePdf(1));
+
+    $streams = templatePageStreams((new ChoirBookPdf($book))->render());
+
+    // cover, blank, contents and alignment blank precede content, so the music page is logical page 2
+    expect($streams)->toHaveCount(1)
+        ->and(strpos($streams[0], '<32> Tj'))->toBeGreaterThan(strpos($streams[0], ' Do'))
+        ->and(substr_count($streams[0], '<32> Tj'))->toBe(1);
 });
 
 test('a missing music pdf becomes a placeholder page instead of failing the book', function () {

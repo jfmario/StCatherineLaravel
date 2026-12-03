@@ -20,6 +20,11 @@ use Throwable;
  */
 class ChoirBookPdf
 {
+    private const PAGE_NUMBER_HTML = '<div style="text-align: center; font-size: 10pt;">%s</div>';
+
+    /** Distance from the page bottom to the top of the page number, matching the HTML footer. */
+    private const PAGE_NUMBER_TOP_OFFSET_MM = 10.6;
+
     /** @var array<int, string|null> Local temp copies of music library PDFs, keyed by piece id. */
     private array $musicFiles = [];
 
@@ -148,17 +153,25 @@ class ChoirBookPdf
             'type' => '1',
             'suppress' => 'off',
         ];
-        $mpdf->SetHTMLFooter('<div style="text-align: center; font-size: 10pt;">{PAGENO}</div>');
+        $this->enableFooter($mpdf);
 
         $starts = [];
 
         foreach ($pieces as $index => $piece) {
             $templates = $piece->type === ChoirBookPieceType::MusicLibrary ? $this->importMusicPages($mpdf, $piece) : null;
 
+            $pageBeforeAlignment = $mpdf->page;
             $this->alignToPreference($mpdf, $piece->page_preference);
+
+            // The footer is rendered when a page closes, so a blank alignment page after imported
+            // sheet music needs the footer restored before it is closed by the next page.
+            if ($mpdf->page > $pageBeforeAlignment) {
+                $this->enableFooter($mpdf);
+            }
 
             if ($templates === null) {
                 $mpdf->AddPage();
+                $this->enableFooter($mpdf);
                 $starts[$index] = $mpdf->page - $pageOffset;
                 $mpdf->Bookmark($titles[$index]);
                 $mpdf->WriteHTML($this->html($piece, $texts, $titles[$index]), HTMLParserMode::HTML_BODY);
@@ -173,16 +186,33 @@ class ChoirBookPdf
                     'sheet-size' => [min($size['width'], $size['height']), max($size['width'], $size['height'])],
                 ]);
 
+                // mPDF writes the footer beneath page content, so imported pages (which often have an
+                // opaque background or a full-page raster) would hide it. Draw the number on top instead.
+                $mpdf->SetHTMLFooter('');
+
                 if ($position === 0) {
                     $starts[$index] = $mpdf->page - $pageOffset;
                     $mpdf->Bookmark($titles[$index]);
                 }
 
                 $mpdf->useTemplate($template);
+                $mpdf->WriteFixedPosHTML(
+                    sprintf(self::PAGE_NUMBER_HTML, $mpdf->page - $pageOffset),
+                    0,
+                    $mpdf->h - self::PAGE_NUMBER_TOP_OFFSET_MM,
+                    $mpdf->w,
+                    5,
+                    'visible',
+                );
             }
         }
 
         return ['pdf' => $mpdf->OutputBinaryData(), 'starts' => $starts];
+    }
+
+    private function enableFooter(Mpdf $mpdf): void
+    {
+        $mpdf->SetHTMLFooter(sprintf(self::PAGE_NUMBER_HTML, '{PAGENO}'));
     }
 
     /**
