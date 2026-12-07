@@ -6,12 +6,18 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', HomeController::class)->name('home');
 Route::livewire('music-library', 'pages::music-library')->name('music-library');
 
+Route::view('posts', 'pages.posts.index')->name('posts.index');
+Route::view('posts/{post:slug}', 'pages.posts.show')->name('posts.show');
+
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::view('dashboard', 'dashboard')->name('dashboard');
     Route::livewire('invitations/create', 'pages::invite-user')->name('invitations.create');
     Route::livewire('admin/permissions', 'pages::manage-permissions')->name('admin.permissions');
     Route::livewire('admin/text-library', 'pages::text-library')->name('admin.text-library');
     Route::livewire('admin/choir-books', 'pages::choir-books')->name('admin.choir-books');
+    Route::livewire('admin/posts', 'pages::manage-posts')->name('admin.posts');
+    Route::livewire('admin/posts/create', 'pages::edit-post')->name('posts.create');
+    Route::livewire('admin/posts/{post}/edit', 'pages::edit-post')->name('posts.edit');
 });
 
 Route::middleware(['guest', 'signed'])->group(function () {
