@@ -11,35 +11,20 @@ return new class extends Migration
      */
     public function up(): void
     {
-        if (! Schema::hasTable('files')) {
-            Schema::create('files', function (Blueprint $table) {
-                $table->id();
-                $table->morphs('attachable');
-                $table->string('name');
-                $table->string('path');
-                $table->string('mime_type');
-                $table->unsignedBigInteger('size');
-                $table->string('type');
-                $table->string('disk')->default('public_s3');
-                $table->timestamps();
-            });
-        }
+        Schema::create('files', function (Blueprint $table) {
+            $table->id();
+            $table->morphs('attachable');
+            $table->string('name');
+            $table->string('path');
+            $table->string('mime_type');
+            $table->unsignedBigInteger('size');
+            $table->string('type');
+            $table->string('disk')->default('public_s3');
+            $table->timestamps();
 
-        // Add index separately to avoid duplicate index error
-        if (Schema::hasTable('files') && ! $this->indexExists('files', 'files_attachable_type_attachable_id_index')) {
-            Schema::table('files', function (Blueprint $table) {
-                $table->index(['attachable_type', 'attachable_id'], 'files_attachable_type_attachable_id_index');
-            });
-        }
-    }
-
-    private function indexExists(string $table, string $index): bool
-    {
-        $connection = Schema::getConnection();
-        $schemaManager = $connection->getDoctrineSchemaManager();
-        $indexes = $schemaManager->listTableIndexes($table);
-
-        return isset($indexes[$index]);
+            // Note: morphs() automatically creates the index on attachable_type and attachable_id
+            // No need to create it explicitly
+        });
     }
 
     /**
