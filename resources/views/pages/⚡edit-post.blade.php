@@ -119,6 +119,18 @@ new #[Layout('layouts.app')] #[Title('Edit Post')] class extends Component {
         Flux::toast('File attached successfully');
     }
 
+    #[On('file-selected-for-editor')]
+    public function handleFileSelectedForEditor(int $fileId): void
+    {
+        $file = File::findOrFail($fileId);
+        
+        $this->dispatch('insert-file-into-editor', [
+            'url' => $file->url,
+            'name' => $file->name,
+            'isImage' => $file->isImage(),
+        ]);
+    }
+
     private function authorizeManage(): void
     {
         abort_unless(auth()->user()?->can(PermissionName::ManagePosts->value), 403);
@@ -159,17 +171,37 @@ new #[Layout('layouts.app')] #[Title('Edit Post')] class extends Component {
                         hint="Short summary (optional)"
                     />
 
-                    <div>
-                        <flux:label>Content</flux:label>
-                        <flux:text size="sm" class="text-zinc-500 mb-2">
-                            Note: Rich text editor (Flux Pro) will be available once credentials are configured.
-                        </flux:text>
-                        <flux:textarea 
-                            wire:model="form.content" 
-                            rows="12"
-                            required 
-                        />
-                    </div>
+                    <flux:editor 
+                        wire:model="form.content" 
+                        label="Content"
+                        required 
+                    >
+                        <flux:editor.toolbar>
+                            <flux:editor.heading />
+                            <flux:editor.separator />
+                            <flux:editor.bold />
+                            <flux:editor.italic />
+                            <flux:editor.underline />
+                            <flux:editor.strike />
+                            <flux:editor.separator />
+                            <flux:editor.bullet />
+                            <flux:editor.ordered />
+                            <flux:editor.separator />
+                            <flux:editor.blockquote />
+                            <flux:editor.code />
+                            <flux:editor.link />
+                            <flux:editor.separator />
+                            <flux:editor.align />
+                            <flux:editor.separator />
+                            <flux:editor.button x-on:click="$dispatch('insert-file-modal')" icon="photo">
+                                Insert File
+                            </flux:editor.button>
+                            <flux:editor.spacer />
+                            <flux:editor.undo />
+                            <flux:editor.redo />
+                        </flux:editor.toolbar>
+                        <flux:editor.content />
+                    </flux:editor>
 
                     <div>
                         <flux:checkbox wire:model="form.published" label="Published" />
@@ -285,4 +317,69 @@ new #[Layout('layouts.app')] #[Title('Edit Post')] class extends Component {
             </flux:button>
         </flux:modal>
     @endif
+
+    <flux:modal name="insert-file-library" class="md:w-5/6" x-on:close="insertFileMode = false">
+        <flux:heading size="lg" class="mb-4">Insert File into Content</flux:heading>
+        <div x-data="{ mode: 'insert' }">
+            <livewire:components.file-library.index :selectionMode="true" key="insert-file-library" />
+        </div>
+        <flux:button x-on:click="$flux.modal('insert-file-library').close()" variant="ghost" class="mt-4">
+            Close
+        </flux:button>
+    </flux:modal>
 </div>
+
+@script
+<script>
+    // Handle Insert File button click from editor toolbar
+    document.addEventListener('insert-file-modal', () => {
+        $flux.modal('insert-file-library').show();
+    });
+
+    // Listen for file selection from the insert file library
+    Livewire.on('file-selected', (event) => {
+        const fileId = event.fileId || event[0]?.fileId;
+        if (!fileId) return;
+
+        // Check if we're in insert mode (modal is open)
+        const modal = document.querySelector('[x-flux-modal="insert-file-library"]');
+        if (modal && modal.style.display !== 'none') {
+            // Fetch file details and insert into editor
+            $wire.call('handleFileSelectedForEditor', fileId);
+            $flux.modal('insert-file-library').close();
+        }
+    });
+
+    // Insert file into Flux editor
+    Livewire.on('insert-file-into-editor', (event) => {
+        const data = event[0] || event;
+        
+        // Get the editor instance
+        document.addEventListener('flux:editor', (e) => {
+            const editor = e.detail;
+            
+            if (data.isImage) {
+                // Insert image
+                editor.chain().focus().setImage({ src: data.url, alt: data.name }).run();
+            } else {
+                // Insert PDF as a link
+                editor.chain().focus().insertContent(`<a href="${data.url}" target="_blank" download>${data.name}</a>`).run();
+            }
+        });
+        
+        // Trigger the editor event if it hasn't fired yet
+        setTimeout(() => {
+            const editorElement = document.querySelector('[data-flux-editor]');
+            if (editorElement && editorElement.__editor) {
+                const editor = editorElement.__editor;
+                
+                if (data.isImage) {
+                    editor.chain().focus().setImage({ src: data.url, alt: data.name }).run();
+                } else {
+                    editor.chain().focus().insertContent(`<a href="${data.url}" target="_blank" download>${data.name}</a>`).run();
+                }
+            }
+        }, 100);
+    });
+</script>
+@endscript

@@ -49,6 +49,7 @@ new class extends Component {
     {
         if ($this->selectionMode) {
             $this->dispatch('file-selected', fileId: $fileId);
+            $this->dispatch('file-selected-for-editor', fileId: $fileId);
         }
     }
 
