@@ -22,6 +22,7 @@
 
                 <flux:navbar aria-label="Main" class="flex-wrap justify-center lg:justify-end">
                     <flux:navbar.item :href="route('home')" :current="request()->routeIs('home')" class="text-base font-semibold">Home</flux:navbar.item>
+                    <flux:navbar.item :href="route('posts.index')" :current="request()->routeIs('posts.*')" class="text-base font-semibold">News</flux:navbar.item>
                     <flux:navbar.item href="https://payv3.xpress-pay.com/org/5CAEADE8445E434" target="_blank" rel="noopener noreferrer" class="text-base font-semibold">Online Giving</flux:navbar.item>
                     <flux:navbar.item href="#" class="text-base font-semibold">Ministries</flux:navbar.item>
                     <flux:navbar.item href="#" class="text-base font-semibold">About</flux:navbar.item>
