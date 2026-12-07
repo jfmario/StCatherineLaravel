@@ -311,7 +311,7 @@ new #[Layout('layouts.app')] #[Title('Edit Post')] class extends Component {
     @if ($showFileLibrary)
         <flux:modal name="file-library" class="md:w-5/6">
             <flux:heading size="lg" class="mb-4">Select from File Library</flux:heading>
-            <livewire:components.file-library.index :selectionMode="true" />
+            <livewire:file-library.index :selectionMode="true" />
             <flux:button wire:click="$toggle('showFileLibrary')" variant="ghost" class="mt-4">
                 Close
             </flux:button>
@@ -321,7 +321,7 @@ new #[Layout('layouts.app')] #[Title('Edit Post')] class extends Component {
     <flux:modal name="insert-file-library" class="md:w-5/6" x-on:close="insertFileMode = false">
         <flux:heading size="lg" class="mb-4">Insert File into Content</flux:heading>
         <div x-data="{ mode: 'insert' }">
-            <livewire:components.file-library.index :selectionMode="true" key="insert-file-library" />
+            <livewire:file-library.index :selectionMode="true" key="insert-file-library" />
         </div>
         <flux:button x-on:click="$flux.modal('insert-file-library').close()" variant="ghost" class="mt-4">
             Close

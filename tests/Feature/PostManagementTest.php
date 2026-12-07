@@ -4,6 +4,7 @@ use App\Enums\PermissionName;
 use App\Models\Post;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 
 uses(RefreshDatabase::class);
@@ -41,8 +42,8 @@ test('authorized users can create posts', function () {
         'published' => true,
     ];
 
-    $this->actingAs($user)
-        ->livewire('pages::edit-post')
+    Livewire::actingAs($user)
+        ->test('pages::edit-post')
         ->set('form.title', $postData['title'])
         ->set('form.slug', $postData['slug'])
         ->set('form.content', $postData['content'])
@@ -94,8 +95,8 @@ test('authorized users can delete posts', function () {
 
     $this->assertDatabaseHas('posts', ['id' => $post->id]);
 
-    $this->actingAs($user)
-        ->livewire('pages::manage-posts')
+    Livewire::actingAs($user)
+        ->test('pages::manage-posts')
         ->call('deletePost', $post->id);
 
     $this->assertDatabaseMissing('posts', ['id' => $post->id]);

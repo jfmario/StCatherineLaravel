@@ -69,7 +69,6 @@ return [
             'url' => env('PUBLIC_AWS_URL'),
             'endpoint' => env('PUBLIC_AWS_ENDPOINT'),
             'use_path_style_endpoint' => env('PUBLIC_AWS_USE_PATH_STYLE_ENDPOINT', false),
-            'visibility' => 'public',
             'throw' => false,
             'report' => false,
         ],

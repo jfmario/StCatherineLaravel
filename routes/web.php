@@ -6,8 +6,8 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', HomeController::class)->name('home');
 Route::livewire('music-library', 'pages::music-library')->name('music-library');
 
-Route::view('posts', 'pages.posts.index')->name('posts.index');
-Route::view('posts/{post:slug}', 'pages.posts.show')->name('posts.show');
+Route::livewire('posts', 'pages::posts-index')->name('posts.index');
+Route::livewire('posts/{post:slug}', 'pages::show-post')->name('posts.show');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::view('dashboard', 'dashboard')->name('dashboard');

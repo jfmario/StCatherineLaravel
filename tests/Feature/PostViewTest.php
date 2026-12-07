@@ -4,6 +4,7 @@ use App\Models\File;
 use App\Models\Post;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
 
@@ -65,6 +66,8 @@ test('posts index is paginated', function () {
 });
 
 test('post show page displays attachments', function () {
+    Storage::fake('public_s3');
+
     $user = User::factory()->create();
     $post = Post::factory()->for($user, 'author')->published()->create();
 
