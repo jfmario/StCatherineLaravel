@@ -153,8 +153,9 @@ class ChoirBookPdf
             'type' => '1',
             'suppress' => 'off',
         ];
-        $this->enableFooter($mpdf);
 
+        // The footer is not enabled here: mPDF renders it when a page closes, so enabling it now
+        // would number the blank alignment page after the contents (as "4") before page 1.
         $starts = [];
 
         foreach ($pieces as $index => $piece) {
