@@ -22,7 +22,8 @@ return new class extends Migration
             $table->string('disk')->default('public_s3');
             $table->timestamps();
 
-            $table->index(['attachable_type', 'attachable_id']);
+            // Note: morphs() automatically creates the index on attachable_type and attachable_id
+            // No need to create it explicitly
         });
     }
 
