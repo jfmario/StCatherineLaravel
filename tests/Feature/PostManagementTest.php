@@ -36,7 +36,6 @@ test('authorized users can create posts', function () {
 
     $postData = [
         'title' => 'Test Post',
-        'slug' => 'test-post',
         'content' => '<p>This is test content</p>',
         'excerpt' => 'Test excerpt',
         'published' => true,
@@ -45,7 +44,6 @@ test('authorized users can create posts', function () {
     Livewire::actingAs($user)
         ->test('pages::edit-post')
         ->set('form.title', $postData['title'])
-        ->set('form.slug', $postData['slug'])
         ->set('form.content', $postData['content'])
         ->set('form.excerpt', $postData['excerpt'])
         ->set('form.published', $postData['published'])
@@ -55,7 +53,7 @@ test('authorized users can create posts', function () {
     $this->assertDatabaseCount('posts', 1);
     $this->assertDatabaseHas('posts', [
         'title' => $postData['title'],
-        'slug' => $postData['slug'],
+        'slug' => 'test-post',
         'user_id' => $user->id,
     ]);
 });
@@ -100,4 +98,60 @@ test('authorized users can delete posts', function () {
         ->call('deletePost', $post->id);
 
     $this->assertDatabaseMissing('posts', ['id' => $post->id]);
+});
+
+test('slug is generated from the title and made unique', function () {
+    $permission = Permission::create(['name' => PermissionName::ManagePosts->value, 'guard_name' => 'web']);
+    $user = User::factory()->create();
+    $user->givePermissionTo($permission);
+
+    foreach (range(1, 2) as $ignored) {
+        Livewire::actingAs($user)
+            ->test('pages::edit-post')
+            ->set('form.title', 'Same Title')
+            ->set('form.content', '<p>Body</p>')
+            ->call('save')
+            ->assertHasNoErrors();
+    }
+
+    expect(Post::pluck('slug')->all())->toBe(['same-title', 'same-title-1']);
+});
+
+test('editing a post keeps its slug when the title changes', function () {
+    $permission = Permission::create(['name' => PermissionName::ManagePosts->value, 'guard_name' => 'web']);
+    $user = User::factory()->create();
+    $user->givePermissionTo($permission);
+    $post = Post::factory()->create(['slug' => 'original-slug']);
+
+    Livewire::actingAs($user)
+        ->test('pages::edit-post', ['post' => $post])
+        ->set('form.title', 'Brand New Title')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($post->fresh())->title->toBe('Brand New Title')->slug->toBe('original-slug');
+});
+
+test('blank excerpt is stored as null and summary falls back to the first paragraph', function () {
+    $permission = Permission::create(['name' => PermissionName::ManagePosts->value, 'guard_name' => 'web']);
+    $user = User::factory()->create();
+    $user->givePermissionTo($permission);
+
+    Livewire::actingAs($user)
+        ->test('pages::edit-post')
+        ->set('form.title', 'No Excerpt')
+        ->set('form.content', '<p></p><p>First &amp; <strong>best</strong></p><p>Second</p>')
+        ->set('form.excerpt', '')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $post = Post::firstWhere('title', 'No Excerpt');
+
+    expect($post->excerpt)->toBeNull()
+        ->and($post->summary)->toBe('First & best');
+});
+
+test('summary prefers the excerpt and handles content without paragraphs', function () {
+    expect(Post::factory()->make(['excerpt' => 'Custom', 'content' => '<p>Other</p>'])->summary)->toBe('Custom')
+        ->and(Post::factory()->make(['excerpt' => null, 'content' => 'Plain <em>text</em>'])->summary)->toBe('Plain text');
 });

@@ -87,9 +87,9 @@
                                             {{ $post->published_at->format('F j, Y') }}
                                         </flux:text>
 
-                                        @if ($post->excerpt)
+                                        @if ($post->summary)
                                             <flux:text>
-                                                {{ Str::limit($post->excerpt, 100) }}
+                                                {{ Str::limit($post->summary, 100) }}
                                             </flux:text>
                                         @else
                                             <flux:text>

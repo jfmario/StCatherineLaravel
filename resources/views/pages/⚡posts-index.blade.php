@@ -48,9 +48,9 @@ new #[Layout('layouts.site')] #[Title('News & Posts')] class extends Component {
                                     {{ $post->published_at->format('F j, Y') }} • By {{ $post->author->name }}
                                 </flux:text>
 
-                                @if ($post->excerpt)
+                                @if ($post->summary)
                                     <flux:text>
-                                        {{ Str::limit($post->excerpt, 120) }}
+                                        {{ Str::limit($post->summary, 120) }}
                                     </flux:text>
                                 @else
                                     <flux:text>

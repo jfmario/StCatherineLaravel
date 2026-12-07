@@ -4,7 +4,6 @@ namespace App\Concerns;
 
 use App\Models\File;
 use App\Models\Post;
-use Illuminate\Validation\Rule;
 
 trait ManagesPostForm
 {
@@ -17,7 +16,6 @@ trait ManagesPostForm
     {
         $this->form = [
             'title' => '',
-            'slug' => '',
             'content' => '',
             'excerpt' => '',
             'featured_image_path' => null,
@@ -33,7 +31,6 @@ trait ManagesPostForm
 
         $this->form = [
             'title' => $post->title,
-            'slug' => $post->slug,
             'content' => $post->content,
             'excerpt' => $post->excerpt ?? '',
             'featured_image_path' => $post->featured_image_path,
@@ -41,25 +38,10 @@ trait ManagesPostForm
         ];
     }
 
-    public function generateSlug(): void
-    {
-        if (blank($this->form['title'])) {
-            return;
-        }
-
-        $this->form['slug'] = Post::generateUniqueSlug($this->form['title'], $this->editingPostId);
-    }
-
     public function savePost(): Post
     {
         $validated = $this->validate([
             'form.title' => ['required', 'string', 'max:255'],
-            'form.slug' => [
-                'required',
-                'string',
-                'max:255',
-                Rule::unique('posts', 'slug')->ignore($this->editingPostId),
-            ],
             'form.content' => ['required', 'string'],
             'form.excerpt' => ['nullable', 'string'],
             'form.featured_image_path' => ['nullable', 'string'],
@@ -68,9 +50,8 @@ trait ManagesPostForm
 
         $data = [
             'title' => $validated['form']['title'],
-            'slug' => $validated['form']['slug'],
             'content' => $validated['form']['content'],
-            'excerpt' => $validated['form']['excerpt'],
+            'excerpt' => filled($validated['form']['excerpt']) ? $validated['form']['excerpt'] : null,
             'featured_image_path' => $validated['form']['featured_image_path'],
             'published_at' => $validated['form']['published'] ? now() : null,
         ];
@@ -80,6 +61,7 @@ trait ManagesPostForm
             $post->update($data);
         } else {
             $data['user_id'] = auth()->id();
+            $data['slug'] = Post::generateUniqueSlug($validated['form']['title']);
             $post = Post::create($data);
         }
 

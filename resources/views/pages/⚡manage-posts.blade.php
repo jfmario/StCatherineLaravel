@@ -85,8 +85,8 @@ new #[Layout('layouts.app')] #[Title('Manage Posts')] class extends Component {
                                     By {{ $post->author->name }} • {{ $post->created_at->diffForHumans() }}
                                 </flux:text>
 
-                                @if ($post->excerpt)
-                                    <flux:text>{{ Str::limit($post->excerpt, 150) }}</flux:text>
+                                @if ($post->summary)
+                                    <flux:text>{{ Str::limit($post->summary, 150) }}</flux:text>
                                 @endif
                             </div>
 

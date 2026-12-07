@@ -27,6 +27,7 @@ use Illuminate\Support\Str;
  * @property-read User $author
  * @property-read Collection<int, File> $attachments
  * @property-read string|null $featured_image_url
+ * @property-read string $summary
  */
 class Post extends Model
 {
@@ -69,6 +70,29 @@ class Post extends Model
             }
 
             return Storage::disk('public_s3')->url($this->featured_image_path);
+        });
+    }
+
+    protected function summary(): Attribute
+    {
+        return Attribute::get(function (): string {
+            if (filled($this->excerpt)) {
+                return $this->excerpt;
+            }
+
+            $content = (string) $this->content;
+
+            if (preg_match_all('/<p[^>]*>(.*?)<\/p>/is', $content, $matches)) {
+                foreach ($matches[1] as $paragraph) {
+                    $text = trim(html_entity_decode(strip_tags($paragraph)));
+
+                    if ($text !== '') {
+                        return $text;
+                    }
+                }
+            }
+
+            return trim(html_entity_decode(strip_tags($content)));
         });
     }
 

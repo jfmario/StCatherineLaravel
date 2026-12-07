@@ -46,13 +46,6 @@ new #[Layout('layouts.app')] #[Title('Edit Post')] class extends Component {
             ->get();
     }
 
-    public function updatedFormTitle(): void
-    {
-        if (! $this->editingPostId && blank($this->form['slug'])) {
-            $this->generateSlug();
-        }
-    }
-
     public function updatedFeaturedImageUpload(): void
     {
         $this->validate([
@@ -157,18 +150,11 @@ new #[Layout('layouts.app')] #[Title('Edit Post')] class extends Component {
                         required 
                     />
 
-                    <flux:input 
-                        wire:model="form.slug" 
-                        label="Slug" 
-                        hint="URL-friendly version of the title"
-                        required 
-                    />
-
                     <flux:textarea 
                         wire:model="form.excerpt" 
                         label="Excerpt" 
                         rows="2"
-                        hint="Short summary (optional)"
+                        hint="Optional. Defaults to the first paragraph."
                     />
 
                     <flux:editor 
