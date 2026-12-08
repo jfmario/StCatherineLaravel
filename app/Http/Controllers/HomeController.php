@@ -11,7 +11,6 @@ class HomeController extends Controller
     {
         $latestPosts = Post::query()
             ->published()
-            ->with('author')
             ->latest()
             ->limit(5)
             ->get();

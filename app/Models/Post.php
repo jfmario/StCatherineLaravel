@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use LogicException;
 
 /**
  * @property int $id
@@ -99,6 +100,25 @@ class Post extends Model
     public function isPublished(): bool
     {
         return $this->published_at !== null && $this->published_at->lte(now());
+    }
+
+    /**
+     * @return array{year: string, month: string, day: string, post: string}
+     */
+    public function showRouteParameters(): array
+    {
+        $publishedAt = $this->published_at;
+
+        if ($publishedAt === null) {
+            throw new LogicException('A post without a publish date has no public permalink.');
+        }
+
+        return [
+            'year' => $publishedAt->format('Y'),
+            'month' => $publishedAt->format('m'),
+            'day' => $publishedAt->format('d'),
+            'post' => $this->slug,
+        ];
     }
 
     public function isDraft(): bool

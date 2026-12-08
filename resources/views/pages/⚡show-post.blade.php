@@ -7,9 +7,10 @@ use Livewire\Component;
 new #[Layout('layouts.site')] class extends Component {
     public Post $post;
 
-    public function mount(Post $post): void
+    public function mount(string $year, string $month, string $day, Post $post): void
     {
         abort_unless($post->isPublished(), 404);
+        abort_unless($post->published_at?->format('Y/m/d') === "{$year}/{$month}/{$day}", 404);
 
         $this->post = $post->load('author', 'attachments');
     }

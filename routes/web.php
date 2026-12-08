@@ -8,7 +8,13 @@ Route::livewire('music-library', 'pages::music-library')->name('music-library');
 Route::livewire('choir-books', 'pages::published-choir-books')->name('choir-books');
 
 Route::livewire('posts', 'pages::posts-index')->name('posts.index');
-Route::livewire('posts/{post:slug}', 'pages::show-post')->name('posts.show');
+Route::livewire('posts/{year}/{month}/{day}/{post:slug}', 'pages::show-post')
+    ->name('posts.show')
+    ->where([
+        'year' => '[0-9]{4}',
+        'month' => '0[1-9]|1[0-2]',
+        'day' => '0[1-9]|[12][0-9]|3[01]',
+    ]);
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::view('dashboard', 'dashboard')->name('dashboard');

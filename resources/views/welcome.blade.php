@@ -24,6 +24,20 @@
                             <flux:text>Email: fgrogers@aol.com</flux:text>
                         </address>
                     </section>
+
+                    @if ($latestPosts->isNotEmpty())
+                        <section>
+                            <div class="mb-3 flex items-center gap-4">
+                                <flux:heading size="xl" level="2">Latest News & Updates</flux:heading>
+                                <flux:link href="{{ route('posts.index') }}">View all posts</flux:link>
+                            </div>
+                            <div class="divide-y divide-[var(--liturgical-border)]">
+                                @foreach ($latestPosts as $post)
+                                    <x-post-teaser :post="$post" />
+                                @endforeach
+                            </div>
+                        </section>
+                    @endif
                 </div>
 
                 <section>
@@ -59,53 +73,4 @@
                     </div>
                 </section>
             </flux:container>
-
-            @if ($latestPosts->isNotEmpty())
-                <flux:container class="py-10">
-                    <div class="mb-6 flex items-center justify-between">
-                        <flux:heading size="xl" level="2">Latest News & Updates</flux:heading>
-                        <flux:link href="{{ route('posts.index') }}">View all posts</flux:link>
-                    </div>
-                    <div class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                        @foreach ($latestPosts as $post)
-                            <flux:card>
-                                <a href="{{ route('posts.show', $post) }}" class="block space-y-4">
-                                    @if ($post->featured_image_url)
-                                        <img 
-                                            src="{{ $post->featured_image_url }}" 
-                                            alt="{{ $post->title }}"
-                                            class="w-full h-48 object-cover rounded-lg"
-                                        />
-                                    @endif
-
-                                    <div class="space-y-2">
-                                        <flux:heading size="lg" level="3">
-                                            {{ $post->title }}
-                                        </flux:heading>
-
-                                        <flux:text size="sm" class="text-zinc-600">
-                                            {{ $post->published_at->format('F j, Y') }}
-                                        </flux:text>
-
-                                        @if ($post->summary)
-                                            <flux:text>
-                                                {{ Str::limit($post->summary, 100) }}
-                                            </flux:text>
-                                        @else
-                                            <flux:text>
-                                                {{ Str::limit(strip_tags($post->content), 100) }}
-                                            </flux:text>
-                                        @endif
-
-                                        <flux:link href="{{ route('posts.show', $post) }}" class="inline-flex items-center gap-1">
-                                            Read more
-                                            <flux:icon.arrow-right class="size-4" />
-                                        </flux:link>
-                                    </div>
-                                </a>
-                            </flux:card>
-                        @endforeach
-                    </div>
-                </flux:container>
-            @endif
 </x-layouts::site>
