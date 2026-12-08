@@ -25,6 +25,7 @@ new class extends Component {
     public string $name;
     public ?string $subtitle = null;
     public ?string $instructions = null;
+    public bool $published = false;
     public string $sortKey;
     public string $semanticVersion;
     public string $date;
@@ -35,6 +36,7 @@ new class extends Component {
     public string $editSortKey = '';
     public string $editSubtitle = '';
     public string $editInstructions = '';
+    public bool $editPublished = false;
     public string $editSemanticVersion = '';
     public string $editDate = '';
     public string $editTargetCopies = '';
@@ -212,6 +214,7 @@ new class extends Component {
         $this->editName = $book->name;
         $this->editSubtitle = $book->subtitle ?? '';
         $this->editInstructions = $book->instructions ?? '';
+        $this->editPublished = $book->published;
         $this->editSortKey = $book->sort_key;
         $this->editSemanticVersion = $book->semantic_version;
         $this->editDate = $book->date->format('Y-m-d');
@@ -229,6 +232,7 @@ new class extends Component {
             'editName' => ['required', 'string', 'max:255'],
             'editSubtitle' => ['nullable', 'string', 'max:255'],
             'editInstructions' => ['nullable', 'string'],
+            'editPublished' => ['boolean'],
             'editSortKey' => ['required', 'string', 'max:255'],
             'editSemanticVersion' => ['required', 'string', 'max:255'],
             'editDate' => ['required', 'date'],
@@ -240,6 +244,7 @@ new class extends Component {
             'name' => $validated['editName'],
             'subtitle' => filled($validated['editSubtitle'] ?? null) ? $validated['editSubtitle'] : null,
             'instructions' => filled($validated['editInstructions'] ?? null) ? $validated['editInstructions'] : null,
+            'published' => $validated['editPublished'],
             'sort_key' => $validated['editSortKey'],
             'semantic_version' => $validated['editSemanticVersion'],
             'date' => $validated['editDate'],
@@ -249,6 +254,7 @@ new class extends Component {
         $this->name = $book->name;
         $this->subtitle = $book->subtitle;
         $this->instructions = $book->instructions;
+        $this->published = $book->published;
         $this->sortKey = $book->sort_key;
         $this->semanticVersion = $book->semantic_version;
         $this->date = $book->date->format('Y-m-d');
@@ -540,6 +546,9 @@ new class extends Component {
         @if (filled($subtitle))
             <flux:text size="sm" class="italic">{{ $subtitle }}</flux:text>
         @endif
+        @if ($published)
+            <flux:badge size="sm" color="green">Published</flux:badge>
+        @endif
         <flux:text size="sm" class="font-mono opacity-60">{{ $sortKey }}</flux:text>
         <flux:text size="sm" class="font-mono opacity-60">v{{ $semanticVersion }}</flux:text>
         <flux:text size="sm" class="opacity-60">{{ $date }}</flux:text>
@@ -568,6 +577,7 @@ new class extends Component {
             <flux:input wire:model.live="editSemanticVersion" label="Semantic Version" required />
             <flux:input wire:model.live="editDate" type="date" label="Date" required />
             <flux:input wire:model.live="editTargetCopies" type="number" label="Target Copies" min="1" required />
+            <flux:switch wire:model="editPublished" label="Published" description="Published choir books are listed on the public Choir Books page." />
             <flux:textarea wire:model.live="editInstructions" label="Instructions" rows="6" description="Printed on a recto page before the table of contents. Separate paragraphs with a blank line." />
             <div class="flex">
                 <flux:spacer />

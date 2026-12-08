@@ -79,6 +79,7 @@ new #[Layout('layouts::app')] #[Title('Choir Books')] class extends Component {
                 :name="$book->name"
                 :subtitle="$book->subtitle"
                 :instructions="$book->instructions"
+                :published="$book->published"
                 :sort-key="$book->sort_key"
                 :semantic-version="$book->semantic_version"
                 :date="$book->date->format('Y-m-d')"

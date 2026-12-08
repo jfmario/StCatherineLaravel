@@ -18,10 +18,11 @@ use Illuminate\Support\Carbon;
  * @property Carbon $date
  * @property int $target_copies
  * @property string|null $instructions
+ * @property bool $published
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'sort_key', 'semantic_version', 'date', 'target_copies', 'subtitle', 'instructions'])]
+#[Fillable(['name', 'sort_key', 'semantic_version', 'date', 'target_copies', 'subtitle', 'instructions', 'published'])]
 class ChoirBook extends Model
 {
     /** @use HasFactory<ChoirBookFactory> */
@@ -37,6 +38,7 @@ class ChoirBook extends Model
         return [
             'date' => 'date',
             'target_copies' => 'integer',
+            'published' => 'boolean',
         ];
     }
 

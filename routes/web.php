@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', HomeController::class)->name('home');
 Route::livewire('music-library', 'pages::music-library')->name('music-library');
+Route::livewire('choir-books', 'pages::published-choir-books')->name('choir-books');
 
 Route::livewire('posts', 'pages::posts-index')->name('posts.index');
 Route::livewire('posts/{post:slug}', 'pages::show-post')->name('posts.show');

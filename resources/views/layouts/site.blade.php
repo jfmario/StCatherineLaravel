@@ -30,6 +30,7 @@
                         <flux:navbar.item icon:trailing="chevron-down" class="text-base font-semibold">Choir</flux:navbar.item>
                         <flux:navmenu>
                             <flux:navmenu.item :href="route('music-library')">Music Library</flux:navmenu.item>
+                            <flux:navmenu.item :href="route('choir-books')">Choir Books</flux:navmenu.item>
                         </flux:navmenu>
                     </flux:dropdown>
                     <flux:navbar.item href="#" class="text-base font-semibold">Contact Form</flux:navbar.item>

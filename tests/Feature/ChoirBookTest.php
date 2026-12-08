@@ -75,6 +75,38 @@ test('managers can edit choir books', function () {
     expect($book->fresh()->semantic_version)->toBe('2.0.0');
 });
 
+test('managers can publish and unpublish a choir book', function () {
+    $book = ChoirBook::factory()->create();
+    $props = [
+        'choirBookId' => $book->id,
+        'name' => $book->name,
+        'sortKey' => $book->sort_key,
+        'semanticVersion' => $book->semantic_version,
+        'date' => $book->date->format('Y-m-d'),
+        'targetCopies' => $book->target_copies,
+    ];
+
+    expect($book->published)->toBeFalse();
+
+    Livewire::actingAs(choirBookManager())->test('choir-book.book', $props)
+        ->call('edit')
+        ->assertSet('editPublished', false)
+        ->set('editPublished', true)
+        ->call('updateChoirBook')
+        ->assertHasNoErrors()
+        ->assertSet('published', true);
+
+    expect($book->fresh()->published)->toBeTrue();
+
+    Livewire::actingAs(choirBookManager())->test('choir-book.book', [...$props, 'published' => true])
+        ->call('edit')
+        ->assertSet('editPublished', true)
+        ->set('editPublished', false)
+        ->call('updateChoirBook');
+
+    expect($book->fresh()->published)->toBeFalse();
+});
+
 test('managers can set and clear a subtitle and instructions', function () {
     $book = ChoirBook::factory()->create();
     $props = [

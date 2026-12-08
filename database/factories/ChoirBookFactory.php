@@ -23,6 +23,7 @@ class ChoirBookFactory extends Factory
             'semantic_version' => fake()->semver(),
             'date' => fake()->dateTimeBetween('now', '+1 year'),
             'target_copies' => fake()->numberBetween(10, 100),
+            'published' => false,
         ];
     }
 
@@ -35,5 +36,13 @@ class ChoirBookFactory extends Factory
             'subtitle' => fake()->words(3, true),
             'instructions' => fake()->paragraph(),
         ]);
+    }
+
+    /**
+     * Mark the choir book as published on the public site.
+     */
+    public function published(): static
+    {
+        return $this->state(fn (): array => ['published' => true]);
     }
 }
