@@ -75,6 +75,40 @@ test('managers can edit choir books', function () {
     expect($book->fresh()->semantic_version)->toBe('2.0.0');
 });
 
+test('managers can set and clear a subtitle and instructions', function () {
+    $book = ChoirBook::factory()->create();
+    $props = [
+        'choirBookId' => $book->id,
+        'name' => $book->name,
+        'sortKey' => $book->sort_key,
+        'semanticVersion' => $book->semantic_version,
+        'date' => $book->date->format('Y-m-d'),
+        'targetCopies' => $book->target_copies,
+    ];
+
+    Livewire::actingAs(choirBookManager())->test('choir-book.book', $props)
+        ->call('edit')
+        ->set('editSubtitle', 'Holy Week')
+        ->set('editInstructions', "Stand.\n\nSit.")
+        ->call('updateChoirBook')
+        ->assertHasNoErrors()
+        ->assertSet('subtitle', 'Holy Week')
+        ->assertSet('instructions', "Stand.\n\nSit.");
+
+    expect($book->fresh()->subtitle)->toBe('Holy Week')
+        ->and($book->fresh()->instructions)->toBe("Stand.\n\nSit.");
+
+    Livewire::actingAs(choirBookManager())->test('choir-book.book', $props)
+        ->call('edit')
+        ->assertSet('editSubtitle', 'Holy Week')
+        ->set('editSubtitle', '')
+        ->set('editInstructions', '')
+        ->call('updateChoirBook');
+
+    expect($book->fresh()->subtitle)->toBeNull()
+        ->and($book->fresh()->instructions)->toBeNull();
+});
+
 test('edit form properly initializes with current values when opened multiple times', function () {
     $manager = choirBookManager();
     $book = ChoirBook::factory()->create([

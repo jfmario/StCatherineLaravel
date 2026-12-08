@@ -25,4 +25,15 @@ class ChoirBookFactory extends Factory
             'target_copies' => fake()->numberBetween(10, 100),
         ];
     }
+
+    /**
+     * Give the choir book a subtitle and instructions text.
+     */
+    public function withInstructions(): static
+    {
+        return $this->state(fn (): array => [
+            'subtitle' => fake()->words(3, true),
+            'instructions' => fake()->paragraph(),
+        ]);
+    }
 }

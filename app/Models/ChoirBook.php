@@ -12,14 +12,16 @@ use Illuminate\Support\Carbon;
 /**
  * @property int $id
  * @property string $name
+ * @property string|null $subtitle
  * @property string $sort_key
  * @property string $semantic_version
  * @property Carbon $date
  * @property int $target_copies
+ * @property string|null $instructions
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'sort_key', 'semantic_version', 'date', 'target_copies'])]
+#[Fillable(['name', 'sort_key', 'semantic_version', 'date', 'target_copies', 'subtitle', 'instructions'])]
 class ChoirBook extends Model
 {
     /** @use HasFactory<ChoirBookFactory> */

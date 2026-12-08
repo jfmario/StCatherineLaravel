@@ -138,6 +138,24 @@ test('recto pieces start on an odd page by inserting a blank page', function () 
     expect(pdfPageCount($pdf))->toBe(7);
 });
 
+test('instructions render on a recto page before the contents', function () {
+    $book = ChoirBook::factory()->create(['instructions' => 'Please stand.']);
+    ChoirBookPiece::factory()->header()->create(['choir_book_id' => $book->id, 'position' => 1, 'page_preference' => null]);
+
+    $pdf = (new ChoirBookPdf($book))->render();
+
+    // cover, blank, instructions, blank (contents is recto), contents, alignment blank, header
+    expect(pdfPageCount($pdf))->toBe(7);
+});
+
+test('a subtitle does not change the page count and books without instructions are unchanged', function () {
+    $book = ChoirBook::factory()->create(['subtitle' => 'Holy Week', 'instructions' => null]);
+    ChoirBookPiece::factory()->header()->create(['choir_book_id' => $book->id, 'position' => 1, 'page_preference' => null]);
+
+    // cover, blank, contents, alignment blank, header
+    expect(pdfPageCount((new ChoirBookPdf($book))->render()))->toBe(5);
+});
+
 test('page numbers on imported music pages are drawn after the imported page so they stay visible', function () {
     $book = ChoirBook::factory()->create();
     ChoirBookPiece::factory()->header()->create(['choir_book_id' => $book->id, 'position' => 1, 'page_preference' => null]);

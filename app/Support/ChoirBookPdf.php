@@ -16,7 +16,7 @@ use Mpdf\Mpdf;
 use Throwable;
 
 /**
- * Renders a Choir Book to a single merged PDF: cover, contents, then each piece in order.
+ * Renders a Choir Book to a single merged PDF: cover, optional instructions, contents, then each piece in order.
  */
 class ChoirBookPdf
 {
@@ -121,6 +121,13 @@ class ChoirBookPdf
 
         // Add blank page after cover
         $mpdf->AddPage();
+
+        if (filled($this->book->instructions)) {
+            // Instructions start on a recto page, and the contents then start on the next recto page.
+            $mpdf->AddPage();
+            $mpdf->WriteHTML(view('pdf.choir-book.instructions', ['instructions' => $this->book->instructions])->render(), HTMLParserMode::HTML_BODY);
+            $this->alignToPreference($mpdf, PagePreference::Recto);
+        }
 
         // Add TOC without footer
         $mpdf->AddPage();

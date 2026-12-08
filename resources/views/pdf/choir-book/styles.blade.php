@@ -4,6 +4,7 @@ h2 { font-size: 18pt; margin: 14pt 0 6pt 0; }
 p { margin: 0 0 6pt 0; }
 .cover { text-align: center; padding-top: 220pt; }
 .cover .name { font-size: 34pt; font-weight: bold; margin-bottom: 18pt; }
+.cover .subtitle { font-size: 22pt; font-style: italic; margin-bottom: 18pt; }
 .cover .meta { font-size: 16pt; }
 .section-title { padding-top: 200pt; text-align: center; }
 .section-content { text-align: center; margin-top: 12pt; }
