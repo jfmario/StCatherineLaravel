@@ -30,7 +30,8 @@ test('a published book links to its PDF through a presigned url when one exists'
         ->assertOk()
         ->assertSee('https://signed.test/'.ChoirBookPdf::path($withPdf))
         ->assertSee('No Pdf')
-        ->assertSee('href="https://signed.test/', false);
+        ->assertSee('href="https://signed.test/', false)
+        ->assertSee('target="_blank"', false);
 
     expect(substr_count($this->get(route('choir-books'))->getContent(), 'https://signed.test/'))->toBe(1);
 });

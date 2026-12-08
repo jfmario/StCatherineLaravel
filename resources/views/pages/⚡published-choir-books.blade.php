@@ -53,7 +53,7 @@ new #[Layout('layouts::site')] #[Title('Choir Books')] class extends Component {
                 @endif
                 <flux:text size="sm" class="font-mono opacity-60">v{{ $book->semantic_version }}</flux:text>
                 @if ($url = $this->pdfUrl($book))
-                    <flux:button size="xs" variant="ghost" icon="arrow-down-tray" :href="$url" class="ml-auto">PDF</flux:button>
+                    <flux:button size="xs" variant="ghost" icon="arrow-down-tray" :href="$url" target="_blank" rel="noopener noreferrer" class="ml-auto">PDF</flux:button>
                 @endif
             </div>
         @empty
