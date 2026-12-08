@@ -12,6 +12,7 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Illuminate\Validation\ValidationException;
 use Livewire\WithFileUploads;
 
 new #[Layout('layouts.app')] #[Title('Edit Post')] class extends Component {
@@ -48,15 +49,18 @@ new #[Layout('layouts.app')] #[Title('Edit Post')] class extends Component {
 
     public function updatedFeaturedImageUpload(): void
     {
-        $this->validate([
-            'featuredImageUpload' => $this->getFileValidationRules('image'),
-        ]);
-
         try {
+            $this->validate([
+                'featuredImageUpload' => $this->getFileValidationRules('image'),
+            ]);
+
             $file = $this->uploadFile($this->featuredImageUpload);
             $this->form['featured_image_path'] = $file->path;
             $this->featuredImageUpload = null;
             Flux::toast('Featured image uploaded');
+        } catch (ValidationException $e) {
+            $this->featuredImageUpload = null;
+            Flux::toast($e->validator->errors()->first(), variant: 'danger');
         } catch (\Exception $e) {
             Flux::toast('Failed to upload image: '.$e->getMessage(), variant: 'danger');
         }

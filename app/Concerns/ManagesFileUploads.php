@@ -92,7 +92,7 @@ trait ManagesFileUploads
             'required',
             'file',
             "max:{$maxSizeInKb}",
-            "mimes:{$mimeTypes}",
+            "mimetypes:{$mimeTypes}",
         ];
     }
 }

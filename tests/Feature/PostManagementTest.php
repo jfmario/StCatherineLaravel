@@ -4,6 +4,8 @@ use App\Enums\PermissionName;
 use App\Models\Post;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 
@@ -154,4 +156,38 @@ test('blank excerpt is stored as null and summary falls back to the first paragr
 test('summary prefers the excerpt and handles content without paragraphs', function () {
     expect(Post::factory()->make(['excerpt' => 'Custom', 'content' => '<p>Other</p>'])->summary)->toBe('Custom')
         ->and(Post::factory()->make(['excerpt' => null, 'content' => 'Plain <em>text</em>'])->summary)->toBe('Plain text');
+});
+
+test('authorized users can upload a featured image', function () {
+    Storage::fake('public_s3');
+
+    $permission = Permission::create(['name' => PermissionName::ManagePosts->value, 'guard_name' => 'web']);
+    $user = User::factory()->create();
+    $user->givePermissionTo($permission);
+
+    $component = Livewire::actingAs($user)
+        ->test('pages::edit-post')
+        ->set('featuredImageUpload', UploadedFile::fake()->image('featured.png'))
+        ->assertHasNoErrors();
+
+    $path = $component->get('form.featured_image_path');
+
+    expect($path)->not->toBeNull();
+    Storage::disk('public_s3')->assertExists($path);
+    $this->assertDatabaseCount('files', 1);
+});
+
+test('featured image upload rejects non-image files', function () {
+    Storage::fake('public_s3');
+
+    $permission = Permission::create(['name' => PermissionName::ManagePosts->value, 'guard_name' => 'web']);
+    $user = User::factory()->create();
+    $user->givePermissionTo($permission);
+
+    Livewire::actingAs($user)
+        ->test('pages::edit-post')
+        ->set('featuredImageUpload', UploadedFile::fake()->create('notes.txt', 10, 'text/plain'))
+        ->assertSet('form.featured_image_path', null);
+
+    $this->assertDatabaseCount('files', 0);
 });
