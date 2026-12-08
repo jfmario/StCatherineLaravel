@@ -17,7 +17,7 @@
                     </flux:sidebar.item>
                 </flux:sidebar.group>
 
-                @if (auth()->user()->can(\App\Enums\PermissionName::InviteUser->value) || auth()->user()->can(\App\Enums\PermissionName::ManageTextLibrary->value) || auth()->user()->can(\App\Enums\PermissionName::ManageChoirBook->value) || auth()->user()->can(\App\Enums\PermissionName::ManagePosts->value) || auth()->user()->hasRole(\App\Enums\RoleName::Admin->value))
+                @if (auth()->user()->can(\App\Enums\PermissionName::InviteUser->value) || auth()->user()->can(\App\Enums\PermissionName::ManageTextLibrary->value) || auth()->user()->can(\App\Enums\PermissionName::ManageChoirBook->value) || auth()->user()->can(\App\Enums\PermissionName::ManagePosts->value) || auth()->user()->can(\App\Enums\PermissionName::ManagePages->value) || auth()->user()->hasRole(\App\Enums\RoleName::Admin->value))
                     <flux:sidebar.group :heading="__('Tools')" class="grid">
                         @can(\App\Enums\PermissionName::InviteUser->value)
                             <flux:sidebar.item icon="user-plus" :href="route('invitations.create')" :current="request()->routeIs('invitations.create')" wire:navigate>
@@ -37,6 +37,11 @@
                         @can(\App\Enums\PermissionName::ManagePosts->value)
                             <flux:sidebar.item icon="newspaper" :href="route('admin.posts')" :current="request()->routeIs('admin.posts', 'posts.create', 'posts.edit')" wire:navigate>
                                 {{ __('Manage Posts') }}
+                            </flux:sidebar.item>
+                        @endcan
+                        @can(\App\Enums\PermissionName::ManagePages->value)
+                            <flux:sidebar.item icon="document-text" :href="route('admin.pages')" :current="request()->routeIs('admin.pages', 'admin.pages.create', 'admin.pages.edit')" wire:navigate>
+                                {{ __('Manage Pages') }}
                             </flux:sidebar.item>
                         @endcan
                         @if (auth()->user()->hasRole(\App\Enums\RoleName::Admin->value))

@@ -7,6 +7,8 @@ Route::get('/', HomeController::class)->name('home');
 Route::livewire('music-library', 'pages::music-library')->name('music-library');
 Route::livewire('choir-books', 'pages::published-choir-books')->name('choir-books');
 
+Route::livewire('about', 'pages::about')->name('about');
+
 Route::livewire('posts', 'pages::posts-index')->name('posts.index');
 Route::livewire('posts/{year}/{month}/{day}/{post:slug}', 'pages::show-post')
     ->name('posts.show')
@@ -25,6 +27,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('admin/posts', 'pages::manage-posts')->name('admin.posts');
     Route::livewire('admin/posts/create', 'pages::edit-post')->name('posts.create');
     Route::livewire('admin/posts/{post}/edit', 'pages::edit-post')->name('posts.edit');
+    Route::livewire('admin/pages', 'pages::manage-pages')->name('admin.pages');
+    Route::livewire('admin/pages/create', 'pages::edit-page')->name('admin.pages.create');
+    Route::livewire('admin/pages/{page}/edit', 'pages::edit-page')->name('admin.pages.edit');
 });
 
 Route::middleware(['guest', 'signed'])->group(function () {

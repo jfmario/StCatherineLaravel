@@ -9,4 +9,5 @@ enum PermissionName: string
     case ManageChoirBook = 'manage-choir-book';
     case InviteUser = 'invite-user';
     case ManagePosts = 'manage-posts';
+    case ManagePages = 'manage-pages';
 }

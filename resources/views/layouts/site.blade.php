@@ -25,7 +25,7 @@
                     <flux:navbar.item :href="route('posts.index')" :current="request()->routeIs('posts.*')" class="text-base font-semibold">News</flux:navbar.item>
                     <flux:navbar.item href="https://payv3.xpress-pay.com/org/5CAEADE8445E434" target="_blank" rel="noopener noreferrer" class="text-base font-semibold">Online Giving</flux:navbar.item>
                     <flux:navbar.item href="#" class="text-base font-semibold">Ministries</flux:navbar.item>
-                    <flux:navbar.item href="#" class="text-base font-semibold">About</flux:navbar.item>
+                    <flux:navbar.item :href="route('about')" :current="request()->routeIs('about')" class="text-base font-semibold">About</flux:navbar.item>
                     <flux:dropdown>
                         <flux:navbar.item icon:trailing="chevron-down" class="text-base font-semibold">Choir</flux:navbar.item>
                         <flux:navmenu>
@@ -58,7 +58,7 @@
                 <div class="flex flex-col gap-1">
                     <flux:heading size="lg" level="2" class="mb-2">Quick Links</flux:heading>
                     <flux:link :href="route('home')">Home</flux:link>
-                    <flux:link href="#">About</flux:link>
+                    <flux:link :href="route('about')">About</flux:link>
                     <flux:link href="#">Calendar</flux:link>
                     <flux:link href="#">ACTS Ministry</flux:link>
                     <flux:link href="https://payv3.xpress-pay.com/org/5CAEADE8445E434" target="_blank" rel="noopener noreferrer">Online Giving</flux:link>

@@ -35,6 +35,9 @@ class RoleSeeder extends Seeder
         Role::findByName(RoleName::Editor->value, 'web')
             ->givePermissionTo(PermissionName::ManagePosts->value);
 
+        Role::findByName(RoleName::Editor->value, 'web')
+            ->givePermissionTo(PermissionName::ManagePages->value);
+
         Role::findByName(RoleName::Choir->value, 'web')
             ->givePermissionTo(PermissionName::ManagePosts->value);
     }
