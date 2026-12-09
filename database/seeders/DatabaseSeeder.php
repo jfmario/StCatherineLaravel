@@ -26,5 +26,7 @@ class DatabaseSeeder extends Seeder
             'name' => 'Test User',
             'email' => 'test@example.com',
         ])->assignRole(RoleName::Admin);
+
+        $this->call(PageSeeder::class);
     }
 }
