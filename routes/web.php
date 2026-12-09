@@ -24,6 +24,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('admin/permissions', 'pages::manage-permissions')->name('admin.permissions');
     Route::livewire('admin/text-library', 'pages::text-library')->name('admin.text-library');
     Route::livewire('admin/choir-books', 'pages::choir-books')->name('admin.choir-books');
+    Route::livewire('admin/congregation-booklets', 'pages::congregation-booklets')->name('admin.congregation-booklets');
     Route::livewire('admin/posts', 'pages::manage-posts')->name('admin.posts');
     Route::livewire('admin/posts/create', 'pages::edit-post')->name('posts.create');
     Route::livewire('admin/posts/{post}/edit', 'pages::edit-post')->name('posts.edit');

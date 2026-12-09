@@ -7,6 +7,7 @@ enum PermissionName: string
     case ManageMusicLibrary = 'manage-music-library';
     case ManageTextLibrary = 'manage-text-library';
     case ManageChoirBook = 'manage-choir-book';
+    case ManageCongregationBooklet = 'manage-congregation-booklet';
     case InviteUser = 'invite-user';
     case ManagePosts = 'manage-posts';
     case ManagePages = 'manage-pages';

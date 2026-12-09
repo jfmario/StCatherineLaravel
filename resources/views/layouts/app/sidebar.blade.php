@@ -17,7 +17,7 @@
                     </flux:sidebar.item>
                 </flux:sidebar.group>
 
-                @if (auth()->user()->can(\App\Enums\PermissionName::InviteUser->value) || auth()->user()->can(\App\Enums\PermissionName::ManageTextLibrary->value) || auth()->user()->can(\App\Enums\PermissionName::ManageChoirBook->value) || auth()->user()->can(\App\Enums\PermissionName::ManagePosts->value) || auth()->user()->can(\App\Enums\PermissionName::ManagePages->value) || auth()->user()->hasRole(\App\Enums\RoleName::Admin->value))
+                @if (auth()->user()->can(\App\Enums\PermissionName::InviteUser->value) || auth()->user()->can(\App\Enums\PermissionName::ManageTextLibrary->value) || auth()->user()->can(\App\Enums\PermissionName::ManageChoirBook->value) || auth()->user()->can(\App\Enums\PermissionName::ManageCongregationBooklet->value) || auth()->user()->can(\App\Enums\PermissionName::ManagePosts->value) || auth()->user()->can(\App\Enums\PermissionName::ManagePages->value) || auth()->user()->hasRole(\App\Enums\RoleName::Admin->value))
                     <flux:sidebar.group :heading="__('Tools')" class="grid">
                         @can(\App\Enums\PermissionName::InviteUser->value)
                             <flux:sidebar.item icon="user-plus" :href="route('invitations.create')" :current="request()->routeIs('invitations.create')" wire:navigate>
@@ -32,6 +32,11 @@
                         @can(\App\Enums\PermissionName::ManageChoirBook->value)
                             <flux:sidebar.item icon="book-open" :href="route('admin.choir-books')" :current="request()->routeIs('admin.choir-books')" wire:navigate>
                                 {{ __('Choir Books') }}
+                            </flux:sidebar.item>
+                        @endcan
+                        @can(\App\Enums\PermissionName::ManageCongregationBooklet->value)
+                            <flux:sidebar.item icon="bookmark" :href="route('admin.congregation-booklets')" :current="request()->routeIs('admin.congregation-booklets')" wire:navigate>
+                                {{ __('Congregation Booklets') }}
                             </flux:sidebar.item>
                         @endcan
                         @can(\App\Enums\PermissionName::ManagePosts->value)
