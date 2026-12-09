@@ -48,7 +48,7 @@ new #[Layout('layouts.site')] class extends Component {
                 />
             @endif
 
-            <div class="prose prose-zinc dark:prose-invert max-w-none">
+            <div class="rich-content">
                 {!! $post->content !!}
             </div>
 

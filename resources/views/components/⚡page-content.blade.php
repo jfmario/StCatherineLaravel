@@ -30,7 +30,7 @@ new class extends Component {
                     </flux:heading>
                 @endif
 
-                <div class="prose prose-zinc dark:prose-invert max-w-none">
+                <div class="rich-content">
                     {!! $this->page->content !!}
                 </div>
 
