@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Enums\LiturgicalColor;
+use App\Enums\LiturgicalGreeting;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 
@@ -85,6 +86,31 @@ class LiturgicalCalendar
         }
 
         return $this->movableColor($liturgicalDay, $monthDay) ?? $this->fixedColor($monthDay);
+    }
+
+    /**
+     * The liturgical greeting for the liturgical day of the moment (6 PM US
+     * Eastern starts the next day): Christmas from Dec 25 through Jan 14,
+     * Paschal from Pascha through the day before Pentecost, and the default
+     * greeting otherwise.
+     */
+    public function greetingAt(CarbonInterface $moment): LiturgicalGreeting
+    {
+        $eastern = CarbonImmutable::instance($moment)->setTimezone(self::TIMEZONE);
+        $day = $this->utcDate($eastern->hour >= self::DAY_ROLLOVER_HOUR ? $eastern->addDay() : $eastern);
+        $monthDay = $day->month * 100 + $day->day;
+
+        if ($monthDay >= 1225 || $monthDay <= 114) {
+            return LiturgicalGreeting::Christmas;
+        }
+
+        $offset = $this->daysFromPascha($day);
+
+        if ($offset >= 0 && $offset <= 48) {
+            return LiturgicalGreeting::Paschal;
+        }
+
+        return LiturgicalGreeting::Default;
     }
 
     private function movableColor(CarbonImmutable $day, int $monthDay): ?LiturgicalColor

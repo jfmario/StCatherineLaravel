@@ -2,6 +2,7 @@
 
 use App\Models\File;
 use App\Models\Page;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 
@@ -93,3 +94,15 @@ test('the about page lists attachments for the published page', function () {
         ->assertSee('Attachments')
         ->assertSee('parish-guide.pdf');
 });
+
+test('the about page shows the liturgical greeting for the season', function (string $date, string $greeting) {
+    $this->travelTo(CarbonImmutable::parse($date, 'America/New_York'));
+
+    $this->get(route('about'))
+        ->assertOk()
+        ->assertSee($greeting);
+})->with([
+    'default' => ['2026-09-15 12:00', 'Christ is in our midst! He is and ever shall be.'],
+    'christmas' => ['2026-12-25 12:00', 'Christ is born! Glorify Him.'],
+    'paschal' => ['2026-04-13 12:00', 'Christ is risen! He is risen indeed.'],
+]);

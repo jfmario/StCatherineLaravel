@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\LiturgicalColor;
+use App\Enums\LiturgicalGreeting;
 use App\Support\LiturgicalCalendar;
 use Carbon\CarbonImmutable;
 
@@ -59,3 +60,26 @@ test('it converts other timezones to Eastern time', function () {
 
     expect((new LiturgicalCalendar)->colorAt($utcMoment))->toBe(LiturgicalColor::Red);
 });
+
+test('it picks the liturgical greeting for an Eastern date', function (string $easternTime, LiturgicalGreeting $expected) {
+    $moment = CarbonImmutable::parse($easternTime, 'America/New_York');
+
+    expect((new LiturgicalCalendar)->greetingAt($moment))->toBe($expected);
+})->with([
+    // 2026: Pascha is April 12, Pentecost is May 31.
+    'christmas eve before 6 PM' => ['2026-12-24 17:59', LiturgicalGreeting::Default],
+    'christmas eve at 6 PM' => ['2026-12-24 18:00', LiturgicalGreeting::Christmas],
+    'christmas' => ['2026-12-25 12:00', LiturgicalGreeting::Christmas],
+    'new year' => ['2027-01-01 12:00', LiturgicalGreeting::Christmas],
+    'jan 14 before 6 PM' => ['2027-01-14 17:59', LiturgicalGreeting::Christmas],
+    'jan 14 at 6 PM' => ['2027-01-14 18:00', LiturgicalGreeting::Default],
+    'after christmas' => ['2026-01-15 12:00', LiturgicalGreeting::Default],
+    'holy saturday before 6 PM' => ['2026-04-11 17:59', LiturgicalGreeting::Default],
+    'holy saturday at 6 PM' => ['2026-04-11 18:00', LiturgicalGreeting::Paschal],
+    'pascha' => ['2026-04-12 12:00', LiturgicalGreeting::Paschal],
+    'bright monday' => ['2026-04-13 12:00', LiturgicalGreeting::Paschal],
+    'saturday before pentecost before 6 PM' => ['2026-05-30 17:59', LiturgicalGreeting::Paschal],
+    'saturday before pentecost at 6 PM' => ['2026-05-30 18:00', LiturgicalGreeting::Default],
+    'pentecost' => ['2026-05-31 12:00', LiturgicalGreeting::Default],
+    'ordinary day' => ['2026-09-15 12:00', LiturgicalGreeting::Default],
+]);
