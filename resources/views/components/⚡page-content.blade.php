@@ -7,6 +7,8 @@ use Livewire\Component;
 new class extends Component {
     public string $name;
 
+    public bool $showTitle = true;
+
     #[Computed]
     public function page(): ?Page
     {
@@ -22,9 +24,11 @@ new class extends Component {
     <flux:container class="py-10">
         @if ($this->page)
             <article class="mx-auto max-w-3xl space-y-8">
-                <flux:heading size="2xl" level="1">
-                    {{ $this->page->name }}
-                </flux:heading>
+                @if ($showTitle)
+                    <flux:heading size="2xl" level="1">
+                        {{ $this->page->name }}
+                    </flux:heading>
+                @endif
 
                 <div class="prose prose-zinc dark:prose-invert max-w-none">
                     {!! $this->page->content !!}

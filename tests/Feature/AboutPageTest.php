@@ -5,6 +5,7 @@ use App\Models\Page;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
@@ -106,3 +107,19 @@ test('the about page shows the liturgical greeting for the season', function (st
     'christmas' => ['2026-12-25 12:00', 'Christ is born! Glorify Him.'],
     'paschal' => ['2026-04-13 12:00', 'Christ is risen! He is risen indeed.'],
 ]);
+
+test('the about page shows its hardcoded heading before the greeting and content', function () {
+    Page::factory()->published()->create(['name' => 'About', 'content' => '<p>Parish history</p>']);
+
+    $this->get(route('about'))
+        ->assertOk()
+        ->assertSeeInOrder(['About our parish', 'Christ is', 'Parish history']);
+});
+
+test('page content shows the page title unless told not to', function () {
+    Page::factory()->published()->create(['name' => 'History', 'content' => '<p>Long ago</p>']);
+
+    Livewire::test('page-content', ['name' => 'Fake'])->assertDontSee('Long ago');
+    Livewire::test('page-content', ['name' => 'History'])->assertSeeHtml('<h1')->assertSee('Long ago');
+    Livewire::test('page-content', ['name' => 'History', 'showTitle' => false])->assertDontSeeHtml('<h1')->assertSee('Long ago');
+});
