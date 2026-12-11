@@ -43,7 +43,7 @@
                 <section>
                     <flux:heading size="xl" level="2" class="mb-3">Schedule</flux:heading>
                     <flux:text class="mb-6">
-                        This is our regular schedule. See our <flux:link href="#">calendar</flux:link> for any adjustments or additional events.
+                        This is our regular schedule. See our <flux:link :href="route('calendar')">calendar</flux:link> for any adjustments or additional events.
                     </flux:text>
                     <div class="space-y-6">
                         <flux:card class="space-y-2">

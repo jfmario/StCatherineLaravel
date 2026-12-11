@@ -11,4 +11,5 @@ enum PermissionName: string
     case InviteUser = 'invite-user';
     case ManagePosts = 'manage-posts';
     case ManagePages = 'manage-pages';
+    case ManageCalendar = 'manage-calendar';
 }
