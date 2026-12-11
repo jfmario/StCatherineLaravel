@@ -11,7 +11,7 @@ class CalendarFeedController extends Controller
 {
     public function __invoke(): Response
     {
-        $events = CalendarEvent::query()->orderBy('starts_at')->get();
+        $events = CalendarEvent::query()->with('exceptions')->orderBy('starts_at')->get();
 
         $lines = [
             'BEGIN:VCALENDAR',
@@ -24,7 +24,15 @@ class CalendarFeedController extends Controller
         ];
 
         foreach ($events as $event) {
-            $lines = array_merge($lines, $this->veventLines($event));
+            $cancelled = $event->exceptions->filter(fn ($exception): bool => $exception->is_cancelled);
+            $lines = array_merge($lines, $this->veventLines($event, exdates: $cancelled->pluck('original_starts_at')->all()));
+
+            foreach ($event->exceptions->reject(fn ($exception): bool => $exception->is_cancelled) as $exception) {
+                $lines = array_merge($lines, $this->veventLines(
+                    $event->forOccurrence($exception->original_starts_at),
+                    recurrenceId: $exception->original_starts_at,
+                ));
+            }
         }
 
         $lines[] = 'END:VCALENDAR';
@@ -39,9 +47,10 @@ class CalendarFeedController extends Controller
     }
 
     /**
+     * @param  list<CarbonInterface>  $exdates
      * @return list<string>
      */
-    private function veventLines(CalendarEvent $event): array
+    private function veventLines(CalendarEvent $event, ?CarbonInterface $recurrenceId = null, array $exdates = []): array
     {
         $uid = 'calendar-event-'.$event->id.'@stcatherine';
         $stamp = ($event->updated_at ?? $event->created_at ?? now())->utc()->format('Ymd\THis\Z');
@@ -76,10 +85,23 @@ class CalendarFeedController extends Controller
             $lines[] = 'DTEND;TZID='.CalendarEvent::PARISH_TIMEZONE.':'.$this->localStamp($event->ends_at);
         }
 
-        $rrule = $event->toRrule();
+        $rrule = $recurrenceId === null ? $event->toRrule() : null;
 
         if ($rrule !== null) {
             $lines[] = 'RRULE:'.$rrule;
+        }
+
+        $dateKey = $event->all_day ? ';VALUE=DATE' : ';TZID='.CalendarEvent::PARISH_TIMEZONE;
+        $dateFormat = fn (CarbonInterface $moment): string => $event->all_day
+            ? $moment->copy()->timezone(CalendarEvent::PARISH_TIMEZONE)->format('Ymd')
+            : $this->localStamp($moment);
+
+        foreach ($exdates as $exdate) {
+            $lines[] = 'EXDATE'.$dateKey.':'.$dateFormat($exdate);
+        }
+
+        if ($recurrenceId !== null) {
+            $lines[] = 'RECURRENCE-ID'.$dateKey.':'.$dateFormat($recurrenceId);
         }
 
         $lines[] = 'END:VEVENT';

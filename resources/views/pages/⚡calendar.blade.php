@@ -4,6 +4,7 @@ use App\Enums\CalendarEventType;
 use App\Enums\CalendarRecurrence;
 use App\Enums\PermissionName;
 use App\Models\CalendarEvent;
+use App\Models\CalendarEventException;
 use Flux\Flux;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -43,6 +44,10 @@ new #[Layout('layouts.site')] #[Title('Calendar')] class extends Component {
     public int $recurrenceInterval = 1;
 
     public string $recurrenceUntil = '';
+
+    public string $editingScope = 'series';
+
+    public string $editingOccurrenceStart = '';
 
     public string $rememberedStartTime = '10:00';
 
@@ -100,15 +105,25 @@ new #[Layout('layouts.site')] #[Title('Calendar')] class extends Component {
 
         $this->resetFormDefaults($date);
         $this->editingEventId = null;
+        $this->editingScope = 'series';
+        $this->editingOccurrenceStart = '';
         Flux::modal('event-form')->show();
     }
 
-    public function openEdit(int $eventId): void
+    public function openEdit(int $eventId, string $scope = 'series', string $occurrenceStart = ''): void
     {
         abort_unless($this->canManage(), 403);
 
-        $event = CalendarEvent::query()->findOrFail($eventId);
+        $event = CalendarEvent::query()->with('exceptions')->findOrFail($eventId);
+        $isOccurrence = $scope === 'occurrence' && $event->isRecurring() && $occurrenceStart !== '';
+
+        if ($isOccurrence) {
+            $event = $event->forOccurrence(Carbon::parse($occurrenceStart)->utc());
+        }
+
         $this->fillFromEvent($event);
+        $this->editingScope = $isOccurrence ? 'occurrence' : 'series';
+        $this->editingOccurrenceStart = $isOccurrence ? $occurrenceStart : '';
         $this->editingEventId = $event->id;
         $this->viewingEventId = null;
         Flux::modal('event-detail')->close();
@@ -154,9 +169,18 @@ new #[Layout('layouts.site')] #[Title('Calendar')] class extends Component {
                     : null),
         ];
 
-        if ($this->editingEventId) {
+        if ($this->editingEventId && $this->editingScope === 'occurrence') {
+            $this->saveOccurrenceException($startsAt, $endsAt, $validated);
+            Flux::toast(variant: 'success', text: 'This event was updated.');
+        } elseif ($this->editingEventId) {
             $event = CalendarEvent::query()->findOrFail($this->editingEventId);
-            $event->update($payload);
+            $event->fill($payload);
+
+            if ($event->isDirty(['starts_at', 'ends_at', 'all_day', 'recurrence', 'recurrence_interval'])) {
+                $event->exceptions()->delete();
+            }
+
+            $event->save();
             Flux::toast(variant: 'success', text: 'Event updated.');
         } else {
             $payload['created_by'] = auth()->id();
@@ -168,13 +192,48 @@ new #[Layout('layouts.site')] #[Title('Calendar')] class extends Component {
         Flux::modal('event-form')->close();
         $this->resetFormDefaults();
         $this->editingEventId = null;
+        $this->editingScope = 'series';
+        $this->editingOccurrenceStart = '';
     }
 
-    public function deleteEvent(int $eventId): void
+    /**
+     * @param  array<string, mixed>  $validated
+     */
+    private function saveOccurrenceException(Carbon $startsAt, Carbon $endsAt, array $validated): void
+    {
+        $event = CalendarEvent::query()->findOrFail($this->editingEventId);
+        $original = Carbon::parse($this->editingOccurrenceStart)->utc();
+
+        $differs = fn (mixed $value, mixed $series): mixed => $value === $series ? null : $value;
+
+        CalendarEventException::query()->updateOrCreate(
+            ['calendar_event_id' => $event->id, 'original_starts_at' => $original],
+            [
+                'is_cancelled' => false,
+                'title' => $differs($validated['title'], $event->title),
+                'description' => $differs((string) $validated['description'], (string) $event->description),
+                'type' => $differs($validated['type'], $event->type->value),
+                'location' => $differs((string) $validated['location'], (string) $event->location),
+                'starts_at' => $startsAt,
+                'ends_at' => $endsAt,
+            ],
+        );
+    }
+
+    public function deleteEvent(int $eventId, string $scope = 'series', string $occurrenceStart = ''): void
     {
         abort_unless($this->canManage(), 403);
 
-        CalendarEvent::query()->whereKey($eventId)->delete();
+        if ($scope === 'occurrence' && $occurrenceStart !== '') {
+            CalendarEventException::query()->updateOrCreate(
+                ['calendar_event_id' => $eventId, 'original_starts_at' => Carbon::parse($occurrenceStart)->utc()],
+                ['is_cancelled' => true],
+            );
+            Flux::toast(variant: 'success', text: 'This event was deleted.');
+        } else {
+            CalendarEvent::query()->whereKey($eventId)->delete();
+            Flux::toast(variant: 'success', text: 'Event deleted.');
+        }
 
         $this->viewingEventId = null;
         $this->editingEventId = null;
@@ -182,7 +241,6 @@ new #[Layout('layouts.site')] #[Title('Calendar')] class extends Component {
 
         Flux::modal('event-detail')->close();
         Flux::modal('event-form')->close();
-        Flux::toast(variant: 'success', text: 'Event deleted.');
     }
 
     /**
@@ -345,7 +403,7 @@ new #[Layout('layouts.site')] #[Title('Calendar')] class extends Component {
                         'span' => 1,
                         'lane' => $lane,
                         'eventId' => $event->id,
-                        'occurrenceStart' => $occurrence['starts_at']->toIso8601String(),
+                        'occurrenceStart' => $occurrence['original_starts_at']->toIso8601String(),
                     ];
                 }
             }
@@ -366,7 +424,7 @@ new #[Layout('layouts.site')] #[Title('Calendar')] class extends Component {
             return null;
         }
 
-        return CalendarEvent::query()->find($this->viewingEventId);
+        return CalendarEvent::query()->with('exceptions')->find($this->viewingEventId);
     }
 
     #[Computed]
@@ -518,7 +576,7 @@ new #[Layout('layouts.site')] #[Title('Calendar')] class extends Component {
                                         <button
                                             type="button"
                                             class="flex w-full flex-col gap-1 px-4 py-3 text-left hover:bg-zinc-50 dark:hover:bg-white/5 sm:flex-row sm:items-center sm:gap-4"
-                                            wire:click="openDetail({{ $event->id }}, '{{ $occurrence['starts_at']->toIso8601String() }}')"
+                                            wire:click="openDetail({{ $event->id }}, '{{ $occurrence['original_starts_at']->toIso8601String() }}')"
                                         >
                                             <span class="w-44 shrink-0 text-sm text-zinc-500">{{ $timeLabel }}</span>
                                             <span class="flex min-w-0 flex-1 items-center gap-2 font-medium">
@@ -541,11 +599,14 @@ new #[Layout('layouts.site')] #[Title('Calendar')] class extends Component {
     <flux:modal name="event-detail" class="md:w-[28rem]">
         @if ($this->viewingEvent)
             @php
-                $event = $this->viewingEvent;
-                $occurrenceStart = $this->viewingOccurrenceStart !== ''
-                    ? \Illuminate\Support\Carbon::parse($this->viewingOccurrenceStart)->timezone(\App\Models\CalendarEvent::PARISH_TIMEZONE)
-                    : $event->starts_at->timezone(\App\Models\CalendarEvent::PARISH_TIMEZONE);
-                $occurrenceEnd = $occurrenceStart->copy()->addSeconds($event->durationInSeconds());
+                $series = $this->viewingEvent;
+                $originalStart = $this->viewingOccurrenceStart !== ''
+                    ? \Illuminate\Support\Carbon::parse($this->viewingOccurrenceStart)->utc()
+                    : $series->starts_at;
+                $event = $series->forOccurrence($originalStart);
+                $isEdited = $series->exceptionFor($originalStart) !== null;
+                $occurrenceStart = $event->starts_at->timezone(\App\Models\CalendarEvent::PARISH_TIMEZONE);
+                $occurrenceEnd = $event->ends_at->timezone(\App\Models\CalendarEvent::PARISH_TIMEZONE);
             @endphp
             <div class="space-y-4">
                 <div class="space-y-1 pe-8">
@@ -564,7 +625,7 @@ new #[Layout('layouts.site')] #[Title('Calendar')] class extends Component {
                         @endif
                     </flux:text>
                     @if ($event->isRecurring())
-                        <flux:text size="sm">Repeats {{ $event->recurrence->label() }}</flux:text>
+                        <flux:text size="sm">Repeats {{ $event->recurrence->label() }}{{ $isEdited ? ' · this event was edited' : '' }}</flux:text>
                     @endif
                     @if ($event->location)
                         <flux:text size="sm">{{ $event->location }}</flux:text>
@@ -578,8 +639,25 @@ new #[Layout('layouts.site')] #[Title('Calendar')] class extends Component {
                         <flux:button>Close</flux:button>
                     </flux:modal.close>
                     @if ($this->canManage())
-                        <flux:button wire:click="openEdit({{ $event->id }})">Edit series</flux:button>
-                        <flux:button variant="danger" wire:click="deleteEvent({{ $event->id }})" wire:confirm="Delete this entire event series?">Delete</flux:button>
+                        @if ($event->isRecurring())
+                            <flux:dropdown>
+                                <flux:button icon-trailing="chevron-down">Edit</flux:button>
+                                <flux:menu>
+                                    <flux:menu.item wire:click="openEdit({{ $event->id }}, 'occurrence', '{{ $this->viewingOccurrenceStart }}')">This event</flux:menu.item>
+                                    <flux:menu.item wire:click="openEdit({{ $event->id }}, 'series')">All events in the series</flux:menu.item>
+                                </flux:menu>
+                            </flux:dropdown>
+                            <flux:dropdown>
+                                <flux:button variant="danger" icon-trailing="chevron-down">Delete</flux:button>
+                                <flux:menu>
+                                    <flux:menu.item variant="danger" wire:click="deleteEvent({{ $event->id }}, 'occurrence', '{{ $this->viewingOccurrenceStart }}')" wire:confirm="Delete only this event?">This event</flux:menu.item>
+                                    <flux:menu.item variant="danger" wire:click="deleteEvent({{ $event->id }}, 'series')" wire:confirm="Delete this entire event series?">All events in the series</flux:menu.item>
+                                </flux:menu>
+                            </flux:dropdown>
+                        @else
+                            <flux:button wire:click="openEdit({{ $event->id }})">Edit</flux:button>
+                            <flux:button variant="danger" wire:click="deleteEvent({{ $event->id }})" wire:confirm="Delete this event?">Delete</flux:button>
+                        @endif
                     @endif
                 </div>
             </div>
@@ -589,7 +667,10 @@ new #[Layout('layouts.site')] #[Title('Calendar')] class extends Component {
     @if ($this->canManage())
     <flux:modal name="event-form" class="md:w-[32rem]">
         <form wire:submit="saveEvent" class="space-y-5">
-            <flux:heading size="lg">{{ $editingEventId ? 'Edit event' : 'Add event' }}</flux:heading>
+            <flux:heading size="lg">{{ $editingEventId ? ($editingScope === 'occurrence' ? 'Edit this event' : 'Edit event') : 'Add event' }}</flux:heading>
+            @if ($editingScope === 'occurrence')
+                <flux:text size="sm">Changes apply to this date only; the rest of the series is unchanged.</flux:text>
+            @endif
 
             <flux:input wire:model="title" label="Title" required />
 
@@ -599,7 +680,9 @@ new #[Layout('layouts.site')] #[Title('Calendar')] class extends Component {
                 @endforeach
             </flux:select>
 
-            <flux:switch wire:model.live="allDay" label="All day" />
+            @if ($editingScope !== 'occurrence')
+                <flux:switch wire:model.live="allDay" label="All day" />
+            @endif
 
             @if ($allDay)
                 <div class="grid gap-4 sm:grid-cols-2">
@@ -616,6 +699,7 @@ new #[Layout('layouts.site')] #[Title('Calendar')] class extends Component {
             <flux:input wire:model="location" label="Location" />
             <flux:textarea wire:model="description" label="Description" rows="3" />
 
+            @if ($editingScope !== 'occurrence')
             <flux:select wire:model.live="recurrence" label="Repeats">
                 @foreach (\App\Enums\CalendarRecurrence::cases() as $option)
                     <flux:select.option :value="$option->value">{{ $option->label() }}</flux:select.option>
@@ -627,7 +711,8 @@ new #[Layout('layouts.site')] #[Title('Calendar')] class extends Component {
                     <flux:input wire:model="recurrenceInterval" type="number" min="1" max="52" label="Every" description="Interval (weeks or months)" />
                     <flux:input wire:model="recurrenceUntil" type="date" label="Until" description="Optional end date" />
                 </div>
-                <flux:text size="sm">Editing or deleting applies to the whole series.</flux:text>
+                <flux:text size="sm">Editing here applies to the whole series.</flux:text>
+            @endif
             @endif
 
             <div class="flex flex-wrap gap-2">

@@ -9,6 +9,7 @@ use Database\Factories\CalendarEventFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -77,6 +78,46 @@ class CalendarEvent extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * @return HasMany<CalendarEventException, $this>
+     */
+    public function exceptions(): HasMany
+    {
+        return $this->hasMany(CalendarEventException::class);
+    }
+
+    public function exceptionFor(CarbonInterface $originalStart): ?CalendarEventException
+    {
+        return $this->exceptions->first(
+            fn (CalendarEventException $exception): bool => $exception->original_starts_at->getTimestamp() === $originalStart->getTimestamp()
+        );
+    }
+
+    /**
+     * An unsaved copy of this event carrying one occurrence's effective values.
+     */
+    public function forOccurrence(CarbonInterface $originalStart): static
+    {
+        $copy = clone $this;
+        $exception = $this->exceptionFor($originalStart);
+        $duration = $this->durationInSeconds();
+
+        $start = $exception?->starts_at ?? $originalStart;
+        $end = $exception?->ends_at ?? $start->copy()->addSeconds($duration);
+
+        $copy->forceFill(array_merge(
+            ['starts_at' => $start, 'ends_at' => $end],
+            $exception ? array_filter([
+                'title' => $exception->title,
+                'description' => $exception->description,
+                'type' => $exception->type,
+                'location' => $exception->location,
+            ], fn (mixed $value): bool => $value !== null) : [],
+        ));
+
+        return $copy;
     }
 
     public function isRecurring(): bool
@@ -176,21 +217,50 @@ class CalendarEvent extends Model
     }
 
     /**
-     * Collect occurrence DTOs for every stored event overlapping the range.
+     * Collect occurrence DTOs for every stored event overlapping the range, with
+     * per-occurrence exceptions (cancelled or overridden) applied. `event` is a copy
+     * carrying the occurrence's effective values; `original_starts_at` identifies it.
      *
-     * @return Collection<int, array{event: self, starts_at: CarbonInterface, ends_at: CarbonInterface}>
+     * @return Collection<int, array{event: self, starts_at: CarbonInterface, ends_at: CarbonInterface, original_starts_at: CarbonInterface, is_exception: bool}>
      */
     public static function occurrencesBetween(CarbonInterface $from, CarbonInterface $to): Collection
     {
         return static::query()
+            ->with('exceptions')
             ->orderBy('starts_at')
             ->get()
             ->flatMap(function (self $event) use ($from, $to): Collection {
-                return $event->occurrenceStartsBetween($from, $to)->map(fn (CarbonInterface $start): array => [
-                    'event' => $event,
-                    'starts_at' => $start,
-                    'ends_at' => $start->copy()->addSeconds($event->durationInSeconds()),
-                ]);
+                $candidates = $event->occurrenceStartsBetween($from, $to)->keyBy(fn (CarbonInterface $start): int => $start->getTimestamp());
+
+                foreach ($event->exceptions as $exception) {
+                    if ($exception->starts_at !== null) {
+                        $candidates->put($exception->original_starts_at->getTimestamp(), $exception->original_starts_at);
+                    }
+                }
+
+                return $candidates
+                    ->map(function (CarbonInterface $original) use ($event, $from, $to): ?array {
+                        $exception = $event->exceptionFor($original);
+
+                        if ($exception?->is_cancelled) {
+                            return null;
+                        }
+
+                        $occurrence = $event->forOccurrence($original);
+
+                        if (! $occurrence->starts_at->betweenIncluded($from, $to)) {
+                            return null;
+                        }
+
+                        return [
+                            'event' => $occurrence,
+                            'starts_at' => $occurrence->starts_at,
+                            'ends_at' => $occurrence->ends_at,
+                            'original_starts_at' => $original,
+                            'is_exception' => $exception !== null,
+                        ];
+                    })
+                    ->filter();
             })
             ->sortBy('starts_at')
             ->values();
