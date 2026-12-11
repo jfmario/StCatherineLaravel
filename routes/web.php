@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CalendarFeedController;
 use App\Http\Controllers\HomeController;
 use Illuminate\Support\Facades\Route;
 
@@ -8,6 +9,9 @@ Route::livewire('music-library', 'pages::music-library')->name('music-library');
 Route::livewire('choir-books', 'pages::published-choir-books')->name('choir-books');
 
 Route::livewire('about', 'pages::about')->name('about');
+
+Route::livewire('calendar', 'pages::calendar')->name('calendar');
+Route::get('calendar.ics', CalendarFeedController::class)->name('calendar.ics');
 
 Route::livewire('posts', 'pages::posts-index')->name('posts.index');
 Route::livewire('posts/{year}/{month}/{day}/{post:slug}', 'pages::show-post')
