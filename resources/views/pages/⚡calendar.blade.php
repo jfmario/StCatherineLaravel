@@ -44,6 +44,10 @@ new #[Layout('layouts.site')] #[Title('Calendar')] class extends Component {
 
     public string $recurrenceUntil = '';
 
+    public string $rememberedStartTime = '10:00';
+
+    public string $rememberedEndTime = '11:00';
+
     public function mount(): void
     {
         $this->cursorMonth = now()->timezone(CalendarEvent::PARISH_TIMEZONE)->format('Y-m');
@@ -68,6 +72,26 @@ new #[Layout('layouts.site')] #[Title('Calendar')] class extends Component {
     public function goToToday(): void
     {
         $this->cursorMonth = now()->timezone(CalendarEvent::PARISH_TIMEZONE)->format('Y-m');
+    }
+
+    public function updatedAllDay(bool $value): void
+    {
+        if ($value) {
+            $this->rememberedStartTime = $this->timePart($this->startsAt) ?? $this->rememberedStartTime;
+            $this->rememberedEndTime = $this->timePart($this->endsAt) ?? $this->rememberedEndTime;
+            $this->startsAt = substr($this->startsAt, 0, 10);
+            $this->endsAt = substr($this->endsAt, 0, 10);
+
+            return;
+        }
+
+        $this->startsAt = substr($this->startsAt, 0, 10).'T'.$this->rememberedStartTime;
+        $this->endsAt = substr($this->endsAt, 0, 10).'T'.$this->rememberedEndTime;
+    }
+
+    private function timePart(string $value): ?string
+    {
+        return strlen($value) > 10 ? substr($value, 11, 5) : null;
     }
 
     public function openCreate(?string $date = null): void
@@ -228,6 +252,11 @@ new #[Layout('layouts.site')] #[Title('Calendar')] class extends Component {
         return Carbon::parse($value, CalendarEvent::PARISH_TIMEZONE)->utc();
     }
 
+    private function shortTime(\DateTimeInterface $time): string
+    {
+        return strtolower($time->format($time->format('i') === '00' ? 'ga' : 'g:ia'));
+    }
+
     private function cursor(): Carbon
     {
         return Carbon::createFromFormat('Y-m', $this->cursorMonth, CalendarEvent::PARISH_TIMEZONE)->startOfMonth();
@@ -259,7 +288,7 @@ new #[Layout('layouts.site')] #[Title('Calendar')] class extends Component {
     }
 
     /**
-     * @return list<array{days: list<array{date: Carbon, inMonth: bool, isToday: bool}>, events: list<array{title: string, color: string, day: int, span: int, lane: int, eventId: int, occurrenceStart: string}>}>
+     * @return list<array{days: list<array{date: Carbon, inMonth: bool, isToday: bool}>, events: list<array{title: string, time: ?string, color: string, day: int, span: int, lane: int, eventId: int, occurrenceStart: string}>}>
      */
     #[Computed]
     public function weeks(): array
@@ -308,6 +337,9 @@ new #[Layout('layouts.site')] #[Title('Calendar')] class extends Component {
 
                     $events[] = [
                         'title' => $event->title,
+                        'time' => $event->all_day
+                            ? null
+                            : $this->shortTime($occurrence['starts_at']->timezone(CalendarEvent::PARISH_TIMEZONE)),
                         'color' => $event->type->colorClass(),
                         'day' => $index + 1,
                         'span' => 1,
@@ -448,6 +480,9 @@ new #[Layout('layouts.site')] #[Title('Calendar')] class extends Component {
                                         class="pointer-events-auto mx-0.5 truncate rounded-md px-1 py-0.5 text-left text-xs font-medium text-white sm:mx-1 sm:px-1.5 {{ $event['color'] }}"
                                         style="grid-column: {{ $event['day'] }} / span {{ $event['span'] }}; grid-row: {{ $event['lane'] }}"
                                     >
+                                        @if ($event['time'])
+                                            <span class="opacity-90">{{ $event['time'] }}</span>
+                                        @endif
                                         {{ $event['title'] }}
                                     </button>
                                 @endforeach
@@ -501,18 +536,6 @@ new #[Layout('layouts.site')] #[Title('Calendar')] class extends Component {
                 @endif
             @endif
         </div>
-
-        <div class="space-y-3">
-            <flux:heading size="lg" level="2">Event types</flux:heading>
-            <div class="flex flex-wrap gap-3">
-                @foreach (\App\Enums\CalendarEventType::cases() as $eventType)
-                    <div class="flex items-center gap-2 text-sm">
-                        <span class="size-3 rounded-full {{ $eventType->colorClass() }}"></span>
-                        <span>{{ $eventType->label() }}</span>
-                    </div>
-                @endforeach
-            </div>
-        </div>
     </flux:container>
 
     <flux:modal name="event-detail" class="md:w-[28rem]">
@@ -525,12 +548,12 @@ new #[Layout('layouts.site')] #[Title('Calendar')] class extends Component {
                 $occurrenceEnd = $occurrenceStart->copy()->addSeconds($event->durationInSeconds());
             @endphp
             <div class="space-y-4">
-                <div class="flex items-start justify-between gap-3">
-                    <div class="space-y-1">
-                        <flux:heading size="lg">{{ $event->title }}</flux:heading>
+                <div class="space-y-1 pe-8">
+                    <flux:heading size="lg">{{ $event->title }}</flux:heading>
+                    <div class="flex items-center gap-2">
+                        <span class="size-3 shrink-0 rounded-full {{ $event->type->colorClass() }}"></span>
                         <flux:badge size="sm" color="zinc">{{ $event->type->label() }}</flux:badge>
                     </div>
-                    <span class="mt-1 size-3 shrink-0 rounded-full {{ $event->type->colorClass() }}"></span>
                 </div>
                 <div class="space-y-1">
                     <flux:text>
@@ -580,13 +603,13 @@ new #[Layout('layouts.site')] #[Title('Calendar')] class extends Component {
 
             @if ($allDay)
                 <div class="grid gap-4 sm:grid-cols-2">
-                    <flux:date-picker wire:model="startsAt" label="Start date" />
-                    <flux:date-picker wire:model="endsAt" label="End date" />
+                    <flux:input type="date" wire:model="startsAt" label="Start date" />
+                    <flux:input type="date" wire:model="endsAt" label="End date" />
                 </div>
             @else
                 <div class="grid gap-4 sm:grid-cols-2">
-                    <flux:datetime-picker wire:model="startsAt" label="Starts" time="input" />
-                    <flux:datetime-picker wire:model="endsAt" label="Ends" time="input" />
+                    <flux:input type="datetime-local" wire:model="startsAt" label="Starts" />
+                    <flux:input type="datetime-local" wire:model="endsAt" label="Ends" />
                 </div>
             @endif
 
