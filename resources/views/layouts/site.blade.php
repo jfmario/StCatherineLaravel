@@ -34,7 +34,7 @@
                             <flux:navmenu.item :href="route('choir-books')">Choir Books</flux:navmenu.item>
                         </flux:navmenu>
                     </flux:dropdown>
-                    <flux:navbar.item href="#" class="text-base font-semibold">Contact Form</flux:navbar.item>
+                    <flux:navbar.item :href="route('contact')" class="text-base font-semibold">Contact Form</flux:navbar.item>
                 </flux:navbar>
             </flux:container>
         </header>

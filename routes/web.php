@@ -10,6 +10,8 @@ Route::livewire('choir-books', 'pages::published-choir-books')->name('choir-book
 
 Route::livewire('about', 'pages::about')->name('about');
 
+Route::livewire('contact', 'pages::contact')->name('contact');
+
 Route::livewire('calendar', 'pages::calendar')->name('calendar');
 Route::get('calendar.ics', CalendarFeedController::class)->name('calendar.ics');
 
