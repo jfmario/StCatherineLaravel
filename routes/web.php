@@ -10,6 +10,8 @@ Route::livewire('choir-books', 'pages::published-choir-books')->name('choir-book
 
 Route::livewire('about', 'pages::about')->name('about');
 
+Route::livewire('references/online-resources', 'pages::online-resources')->name('online-resources');
+
 Route::livewire('contact', 'pages::contact')->name('contact');
 
 Route::livewire('calendar', 'pages::calendar')->name('calendar');
