@@ -17,15 +17,17 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         $this->call(RoleSeeder::class);
+        $this->call(FoodPantryMonthSeeder::class);
 
         if (app()->isProduction()) {
             return;
         }
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ])->assignRole(RoleName::Admin);
+        $testUser = User::firstOrCreate(
+            ['email' => 'test@example.com'],
+            User::factory()->make(['name' => 'Test User'])->getAttributes(),
+        );
+        $testUser->assignRole(RoleName::Admin);
 
         $this->call(PageSeeder::class);
     }

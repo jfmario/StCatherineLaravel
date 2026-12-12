@@ -13,6 +13,7 @@ Route::livewire('about', 'pages::about')->name('about');
 Route::livewire('contact', 'pages::contact')->name('contact');
 
 Route::livewire('calendar', 'pages::calendar')->name('calendar');
+Route::livewire('ministries/acts', 'pages::acts-food-pantry')->name('acts');
 Route::get('calendar.ics', CalendarFeedController::class)->name('calendar.ics');
 
 Route::livewire('posts', 'pages::posts-index')->name('posts.index');
@@ -35,6 +36,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('admin/posts/create', 'pages::edit-post')->name('posts.create');
     Route::livewire('admin/posts/{post}/edit', 'pages::edit-post')->name('posts.edit');
     Route::livewire('admin/pages', 'pages::manage-pages')->name('admin.pages');
+    Route::livewire('admin/food-pantry', 'pages::manage-food-pantry')->name('admin.food-pantry');
     Route::livewire('admin/pages/create', 'pages::edit-page')->name('admin.pages.create');
     Route::livewire('admin/pages/{page}/edit', 'pages::edit-page')->name('admin.pages.edit');
 });

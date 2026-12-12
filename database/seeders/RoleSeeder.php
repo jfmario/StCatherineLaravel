@@ -43,5 +43,8 @@ class RoleSeeder extends Seeder
 
         Role::findByName(RoleName::Council->value, 'web')
             ->givePermissionTo(PermissionName::ManageCalendar->value);
+
+        Role::findByName(RoleName::Council->value, 'web')
+            ->givePermissionTo(PermissionName::ManageFoodPantry->value);
     }
 }
