@@ -299,6 +299,30 @@ test('managers can edit pieces', function () {
     expect($piece->data['content'])->toBe('Updated content.');
 });
 
+test('managers can edit piece position (sort key)', function () {
+    $manager = choirBookManager();
+    $book = ChoirBook::factory()->create();
+    $piece1 = ChoirBookPiece::factory()->header()->for($book)->create(['position' => 1]);
+    $piece2 = ChoirBookPiece::factory()->header()->for($book)->create(['position' => 2]);
+    $piece3 = ChoirBookPiece::factory()->header()->for($book)->create(['position' => 3]);
+
+    Livewire::actingAs($manager)->test('choir-book.book', [
+        'choirBookId' => $book->id,
+        'name' => $book->name,
+        'semanticVersion' => $book->semantic_version,
+        'date' => $book->date->format('Y-m-d'),
+        'targetCopies' => $book->target_copies,
+    ])
+        ->call('editPiece', $piece3->id)
+        ->set('editPosition', '1')
+        ->call('updatePiece', $piece3->id)
+        ->assertHasNoErrors();
+
+    expect($piece3->fresh()->position)->toBe(1);
+    expect($piece1->fresh()->position)->toBe(2);
+    expect($piece2->fresh()->position)->toBe(3);
+});
+
 test('managers can delete pieces', function () {
     $manager = choirBookManager();
     $book = ChoirBook::factory()->create();
