@@ -53,3 +53,21 @@ test('the slack message includes the submitted details', function () {
         ->toContain($contactMessage->phone)
         ->toContain('prefers Text');
 });
+
+test('slack control characters in visitor input are escaped', function () {
+    $contactMessage = ContactMessage::factory()->make([
+        'name' => '<!here>',
+        'message' => '<!channel> Fish & <https://spam.example|click here>',
+    ]);
+
+    $payload = json_encode(
+        (new ContactFormReceived($contactMessage))->toSlack(new stdClass)->toArray(),
+        JSON_UNESCAPED_SLASHES,
+    );
+
+    expect($payload)
+        ->toContain('&lt;!here&gt;')
+        ->toContain('&lt;!channel&gt; Fish &amp; &lt;https://spam.example|click here&gt;')
+        ->not->toContain('<!')
+        ->not->toContain('<https');
+});

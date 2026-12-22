@@ -5,7 +5,22 @@ use App\Events\ContactFormSubmitted;
 use App\Models\ContactMessage;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
+use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+
+/**
+ * A contact form that has been open long enough to pass the minimum fill time.
+ */
+function contactForm(int $secondsOpen = 3): Testable
+{
+    test()->freezeSecond();
+
+    $component = Livewire::test('pages::contact');
+
+    test()->travel($secondsOpen)->seconds();
+
+    return $component;
+}
 
 test('guests can view the contact page', function () {
     $this->get(route('contact'))
@@ -17,7 +32,7 @@ test('guests can view the contact page', function () {
 test('an email-only submission is saved and dispatches the event', function () {
     Event::fake([ContactFormSubmitted::class]);
 
-    Livewire::test('pages::contact')
+    contactForm()
         ->set('name', 'Jane Doe')
         ->set('email', 'jane@example.com')
         ->set('message', 'Hello there')
@@ -39,7 +54,7 @@ test('an email-only submission is saved and dispatches the event', function () {
 });
 
 test('a phone-only submission stores the contact preference', function () {
-    Livewire::test('pages::contact')
+    contactForm()
         ->set('name', 'Jane Doe')
         ->set('phone', '803-555-0100')
         ->set('phone_contact_preference', PhoneContactPreference::Text->value)
@@ -57,7 +72,7 @@ test('a phone-only submission stores the contact preference', function () {
 test('either email or phone is required', function () {
     Event::fake([ContactFormSubmitted::class]);
 
-    Livewire::test('pages::contact')
+    contactForm()
         ->set('name', 'Jane Doe')
         ->set('message', 'Hello there')
         ->call('send')
@@ -68,7 +83,7 @@ test('either email or phone is required', function () {
 });
 
 test('a phone number requires a call or text preference', function () {
-    Livewire::test('pages::contact')
+    contactForm()
         ->set('name', 'Jane Doe')
         ->set('phone', '803-555-0100')
         ->set('message', 'Hello there')
@@ -80,7 +95,7 @@ test('a phone number requires a call or text preference', function () {
 });
 
 test('the preference is discarded when no phone is given', function () {
-    Livewire::test('pages::contact')
+    contactForm()
         ->set('name', 'Jane Doe')
         ->set('email', 'jane@example.com')
         ->set('phone_contact_preference', PhoneContactPreference::Call->value)
@@ -92,7 +107,7 @@ test('the preference is discarded when no phone is given', function () {
 });
 
 test('name and message are required', function () {
-    Livewire::test('pages::contact')
+    contactForm()
         ->set('email', 'jane@example.com')
         ->call('send')
         ->assertHasErrors(['name' => 'required', 'message' => 'required']);
@@ -101,7 +116,7 @@ test('name and message are required', function () {
 test('honeypot submissions are silently discarded', function () {
     Event::fake([ContactFormSubmitted::class]);
 
-    Livewire::test('pages::contact')
+    contactForm()
         ->set('name', 'Spam Bot')
         ->set('email', 'bot@example.com')
         ->set('message', 'Buy now')
@@ -113,10 +128,32 @@ test('honeypot submissions are silently discarded', function () {
     Event::assertNotDispatched(ContactFormSubmitted::class);
 });
 
+test('a submission sent too quickly is rejected until the minimum fill time has passed', function () {
+    Event::fake([ContactFormSubmitted::class]);
+
+    $component = contactForm(secondsOpen: 2)
+        ->set('name', 'Jane Doe')
+        ->set('email', 'jane@example.com')
+        ->set('message', 'Hello there')
+        ->call('send')
+        ->assertHasErrors('message')
+        ->assertSet('submitted', false)
+        ->assertSet('message', 'Hello there');
+
+    expect(ContactMessage::count())->toBe(0);
+    Event::assertNotDispatched(ContactFormSubmitted::class);
+
+    $this->travel(1)->seconds();
+
+    $component->call('send')->assertHasNoErrors();
+
+    expect(ContactMessage::count())->toBe(1);
+});
+
 test('submissions are rate limited', function () {
     RateLimiter::clear('contact-form:127.0.0.1');
 
-    $component = Livewire::test('pages::contact');
+    $component = contactForm();
 
     foreach (range(1, 5) as $attempt) {
         $component

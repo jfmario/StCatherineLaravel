@@ -23,20 +23,31 @@ class ContactFormReceived extends Notification
     {
         $contact = $this->contactMessage;
 
+        $name = $this->escape($contact->name);
+        $email = $this->escape($contact->email ?: '—');
+        $message = $this->escape($contact->message);
         $phone = $contact->phone
-            ? $contact->phone.' (prefers '.$contact->phone_contact_preference?->label().')'
+            ? $this->escape($contact->phone).' (prefers '.$contact->phone_contact_preference?->label().')'
             : '—';
 
         return (new SlackMessage)
-            ->text("New contact form message from {$contact->name}")
+            ->text("New contact form message from {$name}")
             ->headerBlock('New contact form message')
-            ->sectionBlock(function (SectionBlock $block) use ($contact, $phone) {
-                $block->field("*Name:*\n{$contact->name}")->markdown();
-                $block->field("*Email:*\n".($contact->email ?: '—'))->markdown();
+            ->sectionBlock(function (SectionBlock $block) use ($name, $email, $phone) {
+                $block->field("*Name:*\n{$name}")->markdown();
+                $block->field("*Email:*\n{$email}")->markdown();
                 $block->field("*Phone:*\n{$phone}")->markdown();
             })
-            ->sectionBlock(function (SectionBlock $block) use ($contact) {
-                $block->text("*Message:*\n{$contact->message}")->markdown();
+            ->sectionBlock(function (SectionBlock $block) use ($message) {
+                $block->text("*Message:*\n{$message}")->markdown();
             });
+    }
+
+    /**
+     * Escape Slack's control characters so visitor input cannot create mentions or disguised links.
+     */
+    private function escape(string $text): string
+    {
+        return str_replace(['&', '<', '>'], ['&amp;', '&lt;', '&gt;'], $text);
     }
 }

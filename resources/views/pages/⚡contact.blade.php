@@ -7,10 +7,14 @@ use Flux\Flux;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
 new #[Layout('layouts.site')] #[Title('Contact')] class extends Component {
+    /** Submissions made sooner than this after the page loads are assumed to be automated. */
+    private const MINIMUM_FILL_SECONDS = 3;
+
     public string $name = '';
     public string $email = '';
     public string $phone = '';
@@ -21,6 +25,14 @@ new #[Layout('layouts.site')] #[Title('Contact')] class extends Component {
     public string $website = '';
 
     public bool $submitted = false;
+
+    #[Locked]
+    public int $formLoadedAt = 0;
+
+    public function mount(): void
+    {
+        $this->formLoadedAt = now()->getTimestamp();
+    }
 
     public function send(): void
     {
@@ -48,6 +60,12 @@ new #[Layout('layouts.site')] #[Title('Contact')] class extends Component {
 
         if ($this->website !== '') {
             $this->finish();
+
+            return;
+        }
+
+        if (now()->getTimestamp() - $this->formLoadedAt < self::MINIMUM_FILL_SECONDS) {
+            $this->addError('message', __('That was quick! Please wait a few seconds and send your message again.'));
 
             return;
         }
