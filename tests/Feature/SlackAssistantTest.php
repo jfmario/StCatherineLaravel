@@ -1,16 +1,13 @@
 <?php
 
 use App\Ai\Agents\ParishAssistantAgent;
-use App\Enums\PermissionName;
 use App\Jobs\AnswerSlackMention;
 use App\Models\SlackThread;
-use App\Models\User;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Laravel\Ai\Models\ConversationMessage;
-use Spatie\Permission\Models\Permission;
 
 beforeEach(function () {
     config([
@@ -19,13 +16,6 @@ beforeEach(function () {
         'queue.default' => 'database',
     ]);
 });
-
-function slackUser(string $email): User
-{
-    Permission::findOrCreate(PermissionName::UseAssistant->value);
-
-    return User::factory()->create(['email' => $email])->givePermissionTo(PermissionName::UseAssistant->value);
-}
 
 function mention(array $event = [], string $eventId = 'Ev1'): array
 {
@@ -56,11 +46,10 @@ function sendFromSlack(array $payload, string $secret = 'test-secret', ?int $tim
     ], content: $body);
 }
 
-function fakeSlack(string $email = 'reader@example.com'): void
+function fakeSlack(): void
 {
     Http::preventStrayRequests();
     Http::fake([
-        'slack.com/api/users.info*' => Http::response(['ok' => true, 'user' => ['profile' => ['email' => $email]]]),
         'slack.com/api/chat.postMessage' => Http::response(['ok' => true]),
     ]);
 }
@@ -118,14 +107,7 @@ test('a sync queue runs the job after the response instead of inside it', functi
 });
 
 test('mentions in one thread share a conversation across users', function () {
-    slackUser('reader@example.com');
-    slackUser('other@example.com');
-    Http::preventStrayRequests();
-    Http::fake([
-        'slack.com/api/users.info?user=U1' => Http::response(['ok' => true, 'user' => ['profile' => ['email' => 'Reader@example.com']]]),
-        'slack.com/api/users.info?user=U2' => Http::response(['ok' => true, 'user' => ['profile' => ['email' => 'other@example.com']]]),
-        'slack.com/api/chat.postMessage' => Http::response(['ok' => true]),
-    ]);
+    fakeSlack();
     ParishAssistantAgent::fake(['Union with God.', 'By grace.'])->preventStrayPrompts();
 
     dispatch_sync(new AnswerSlackMention('C1', '1700000000.000100', 'U1', 'What is theosis?'));
@@ -138,19 +120,30 @@ test('mentions in one thread share a conversation across users', function () {
     assertPostedToThread('By grace.');
 });
 
-test('people without assistant access are turned away', function () {
-    User::factory()->create(['email' => 'reader@example.com']);
+test('a slack user with no website account is answered', function () {
     fakeSlack();
-    ParishAssistantAgent::fake()->preventStrayPrompts();
+    ParishAssistantAgent::fake(['Glory to God.'])->preventStrayPrompts();
 
-    dispatch_sync(new AnswerSlackMention('C1', '1700000000.000100', 'U1', 'Hello'));
+    dispatch_sync(new AnswerSlackMention('C1', '1700000000.000100', 'U1', 'What is theosis?'));
 
-    ParishAssistantAgent::assertNeverPrompted();
-    assertPostedToThread('only answer people with access');
+    ParishAssistantAgent::assertPrompted('What is theosis?');
+    assertPostedToThread('Glory to God.');
+});
+
+test('a slack user who sends too quickly is told to wait', function () {
+    config(['assistant.messages_per_minute' => 1]);
+    fakeSlack();
+    ParishAssistantAgent::fake(['Glory to God.'])->preventStrayPrompts();
+
+    dispatch_sync(new AnswerSlackMention('C1', '1700000000.000100', 'U1', 'What is theosis?'));
+    dispatch_sync(new AnswerSlackMention('C1', '1700000000.000100', 'U1', 'How?'));
+
+    ParishAssistantAgent::assertPrompted('What is theosis?');
+    ParishAssistantAgent::assertNotPrompted('How?');
+    assertPostedToThread('sending messages too quickly');
 });
 
 test('model output cannot ping the channel', function () {
-    slackUser('reader@example.com');
     fakeSlack();
     ParishAssistantAgent::fake(['<!channel> hello']);
 
@@ -160,7 +153,6 @@ test('model output cannot ping the channel', function () {
 });
 
 test('a failure is reported in the thread', function () {
-    slackUser('reader@example.com');
     fakeSlack();
     ParishAssistantAgent::fake(fn () => throw new RuntimeException('Bedrock is down'));
 
@@ -172,7 +164,6 @@ test('a failure is reported in the thread', function () {
 
 test('with a sync queue the answer is still posted to the thread', function () {
     config(['queue.default' => 'sync']);
-    slackUser('reader@example.com');
     fakeSlack();
     ParishAssistantAgent::fake(['Union with God.'])->preventStrayPrompts();
 

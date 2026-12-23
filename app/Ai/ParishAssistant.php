@@ -4,6 +4,7 @@ namespace App\Ai;
 
 use App\Ai\Agents\ParishAssistantAgent;
 use App\Enums\PermissionName;
+use App\Models\SlackThread;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
@@ -26,29 +27,58 @@ class ParishAssistant
     public function __construct(private ConversationStore $conversations) {}
 
     /**
-     * Answer a message. Iterate the result for stream events; afterwards its
-     * conversationId identifies the conversation to pass back next time.
-     *
-     * The user is who is asking. The participant owns the conversation, and is the
-     * user unless several people share it, as in a Slack thread.
+     * Answer a message from a website user who may use the assistant.
+     * Iterate the result for stream events; afterwards its conversationId
+     * identifies the conversation to pass back next time.
      *
      * @throws AuthorizationException|ValidationException
      */
-    public function reply(User $user, string $message, ?string $conversationId = null, ?Model $participant = null): StreamableAgentResponse
+    public function reply(User $user, string $message, ?string $conversationId = null): StreamableAgentResponse
     {
         Gate::forUser($user)->authorize(PermissionName::UseAssistant->value);
 
+        return $this->answer(
+            message: $message,
+            participant: $user,
+            rateLimitKey: "assistant:{$user->id}",
+            logContext: ['user_id' => $user->id],
+            conversationId: $conversationId,
+        );
+    }
+
+    /**
+     * Answer a Slack mention. Anyone who can mention the bot may ask; the thread
+     * owns the conversation so everyone in it can continue it.
+     *
+     * @throws ValidationException
+     */
+    public function replyFromSlack(string $slackUserId, string $message, SlackThread $thread): StreamableAgentResponse
+    {
+        return $this->answer(
+            message: $message,
+            participant: $thread,
+            rateLimitKey: "assistant:slack:{$slackUserId}",
+            logContext: ['slack_user_id' => $slackUserId],
+            conversationId: $thread->conversation_id,
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $logContext
+     *
+     * @throws AuthorizationException|ValidationException
+     */
+    private function answer(string $message, Model $participant, string $rateLimitKey, array $logContext, ?string $conversationId): StreamableAgentResponse
+    {
         Validator::validate(['message' => $message], [
             'message' => ['required', 'string', 'max:'.config('assistant.max_message_length')],
         ]);
-
-        $participant ??= $user;
 
         if ($conversationId !== null) {
             $this->authorizeConversation($participant, $conversationId);
         }
 
-        $sent = RateLimiter::attempt("assistant:{$user->id}", config('assistant.messages_per_minute'), fn (): bool => true);
+        $sent = RateLimiter::attempt($rateLimitKey, config('assistant.messages_per_minute'), fn (): bool => true);
 
         if (! $sent) {
             throw ValidationException::withMessages(['message' => __('You are sending messages too quickly. Please wait a minute.')]);
@@ -57,9 +87,9 @@ class ParishAssistant
         return (new ParishAssistantAgent)
             ->continueOrStart($conversationId, as: $participant)
             ->stream($message)
-            ->then(function (StreamedAgentResponse $response) use ($user): void {
+            ->then(function (StreamedAgentResponse $response) use ($logContext): void {
                 Log::info('Assistant reply', [
-                    'user_id' => $user->id,
+                    ...$logContext,
                     'conversation_id' => $response->conversationId,
                     'usage' => $response->usage->toArray(),
                 ]);
