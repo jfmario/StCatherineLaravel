@@ -4,6 +4,7 @@ namespace App\Ai\Agents;
 
 use App\Ai\Tools\DescribeSiteData;
 use App\Ai\Tools\GetCalendar;
+use App\Ai\Tools\GetMusicPdfLink;
 use App\Ai\Tools\QuerySiteData;
 use App\Ai\Tools\ReadSitePage;
 use App\Ai\Tools\SearchWeb;
@@ -45,6 +46,7 @@ class ParishAssistantAgent implements Agent, Conversational, HasTools
             app(DescribeSiteData::class),
             app(QuerySiteData::class),
             app(GetCalendar::class),
+            app(GetMusicPdfLink::class),
             app(ReadSitePage::class),
             app(SearchWeb::class),
         ];

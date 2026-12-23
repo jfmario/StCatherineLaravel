@@ -2,12 +2,16 @@
 
 use App\Ai\Agents\ParishAssistantAgent;
 use App\Ai\Tools\GetCalendar;
+use App\Ai\Tools\GetMusicPdfLink;
 use App\Ai\Tools\ReadSitePage;
 use App\Ai\Tools\SearchWeb;
 use App\Enums\CalendarRecurrence;
 use App\Models\CalendarEvent;
 use App\Models\CalendarEventException;
+use App\Models\MusicLibraryEntry;
+use App\Support\MusicLibraryMedia;
 use Aws\BedrockAgentCore\BedrockAgentCoreClient;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Ai\Tools\Request;
 
 test('the calendar expands repeating services and leaves out cancelled ones', function () {
@@ -48,6 +52,26 @@ test('public pages can be read as text', function (string $page, string $expecte
     'contact' => ['contact', 'Contact us'],
     'food pantry' => ['acts', 'ACTS Food Pantry Donations'],
 ]);
+
+test('the music PDF link is a signed link that says when it expires', function () {
+    Storage::fake(MusicLibraryMedia::DISK)->buildTemporaryUrlsUsing(fn (string $path): string => 'https://signed.test/'.$path);
+    $entry = MusicLibraryEntry::factory()->withPdf()->create();
+
+    $result = json_decode(app(GetMusicPdfLink::class)->handle(new Request(['entry_id' => $entry->id])), true);
+
+    expect($result)->toBe([
+        'name' => $entry->name,
+        'pdf_url' => 'https://signed.test/'.$entry->sheet_music_pdf_path,
+        'expires_in_minutes' => MusicLibraryMedia::URL_LIFETIME_MINUTES,
+    ]);
+});
+
+test('no music PDF link is given for a piece without one', function () {
+    $entry = MusicLibraryEntry::factory()->create();
+
+    expect(app(GetMusicPdfLink::class)->handle(new Request(['entry_id' => $entry->id])))->toContain('no sheet music PDF')
+        ->and(app(GetMusicPdfLink::class)->handle(new Request(['entry_id' => $entry->id + 1])))->toContain('No music library piece');
+});
 
 test('web search sends a shortened query and returns the results', function () {
     $client = Mockery::mock(BedrockAgentCoreClient::class);
