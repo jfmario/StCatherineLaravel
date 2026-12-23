@@ -82,3 +82,14 @@ test('model output cannot inject HTML or remote images', function () {
         ->assertDontSeeHtml('track.png')
         ->assertSeeHtml('<strong>bold</strong>');
 });
+
+test('replies keep formatting and open links in a new tab', function () {
+    $html = Livewire::actingAs(assistantUser())->test('pages::assistant')->instance()->renderMarkdown(
+        "<u>Priest</u>: Peace be unto all.<br>And to your spirit.\n\n<Choir> sings\n\n[Sheet music](https://example.test/a.pdf) https://example.test/b\n\n<a href=\"javascript:alert(1)\" onclick=\"x()\">bad</a>"
+    );
+
+    expect($html)
+        ->toContain('<u>Priest</u>', '<br>And', '&lt;Choir&gt; sings')
+        ->not->toContain('<a href="javascript', '<Choir>')
+        ->and(substr_count($html, 'target="_blank"'))->toBe(2);
+});

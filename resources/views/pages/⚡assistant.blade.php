@@ -2,15 +2,17 @@
 
 use App\Ai\ParishAssistant;
 use App\Enums\PermissionName;
-use App\Support\TextLibraryMarkdown;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Models\ConversationMessage;
 use Laravel\Ai\Streaming\Events\Error;
 use Laravel\Ai\Streaming\Events\TextDelta;
 use Laravel\Ai\Streaming\Events\ToolCall;
+use League\CommonMark\Extension\CommonMark\Node\Inline\Link;
+use League\CommonMark\Extension\DefaultAttributes\DefaultAttributesExtension;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -141,11 +143,21 @@ new #[Layout('layouts.app')] #[Title('Parish Assistant')] class extends Componen
     }
 
     /**
-     * Markdown from the model, without raw HTML or remote images.
+     * Markdown from the model, with links opening in a new tab. Attribute-free formatting
+     * tags are honored; any other HTML is shown as text, and remote images are removed.
      */
     public function renderMarkdown(string $markdown): string
     {
-        return (string) preg_replace('/<img\b[^>]*>/i', '', TextLibraryMarkdown::toHtml($markdown));
+        $html = Str::markdown($markdown, [
+            'html_input' => 'escape',
+            'allow_unsafe_links' => false,
+            'renderer' => ['soft_break' => "<br />\n"],
+            'default_attributes' => [Link::class => ['target' => '_blank', 'rel' => 'noopener noreferrer']],
+        ], [new DefaultAttributesExtension]);
+
+        $html = (string) preg_replace('~&lt;(/?(?:br|hr|u|b|i|em|strong|sup|sub|small))\s*/?&gt;~i', '<$1>', $html);
+
+        return (string) preg_replace('/<img\b[^>]*>/i', '', $html);
     }
 
     /**
@@ -186,7 +198,7 @@ new #[Layout('layouts.app')] #[Title('Parish Assistant')] class extends Componen
     <section class="min-w-0 flex-1 space-y-4">
         <div>
             <flux:heading size="xl" level="1">Parish Assistant</flux:heading>
-            <flux:text>Ask about Orthodox theology or this website. For personal spiritual advice, please speak with your priest. Answers can be wrong, so check anything important.</flux:text>
+            <flux:text>Ask about St Catherine Orthodox Church. For personal spiritual advice, please speak with your priest. Answers can be wrong, so check anything important.</flux:text>
         </div>
 
         @foreach ($this->transcript as $entry)
@@ -196,7 +208,7 @@ new #[Layout('layouts.app')] #[Title('Parish Assistant')] class extends Componen
                 @if ($entry->role === 'user')
                     <flux:card class="ml-auto max-w-[85%]"><div class="whitespace-pre-wrap">{{ $entry->content }}</div></flux:card>
                 @else
-                    <div class="space-y-2 [&_a]:underline [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-6 [&_table]:block [&_table]:overflow-x-auto [&_td]:border [&_td]:px-2 [&_th]:border [&_th]:px-2 [&_ul]:list-disc [&_ul]:pl-6">
+                    <div class="rich-content [&_pre]:whitespace-pre-wrap [&_table]:block [&_table]:overflow-x-auto">
                         {!! $this->renderMarkdown($entry->content) !!}
                     </div>
                 @endif
