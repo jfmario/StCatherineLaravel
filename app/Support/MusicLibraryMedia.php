@@ -11,10 +11,11 @@ class MusicLibraryMedia
 {
     public const DISK = 'music_library';
 
-    public const URL_LIFETIME_MINUTES = 30;
+    /** S3 accepts at most 7 days for a signed URL. */
+    public const URL_LIFETIME_DAYS = 7;
 
     /**
-     * A short-lived signed URL for an object key on the private music library disk.
+     * A temporary signed URL for an object key on the private music library disk.
      */
     public static function url(?string $path): ?string
     {
@@ -22,7 +23,7 @@ class MusicLibraryMedia
             return null;
         }
 
-        return Storage::disk(self::DISK)->temporaryUrl($path, now()->addMinutes(self::URL_LIFETIME_MINUTES));
+        return Storage::disk(self::DISK)->temporaryUrl($path, now()->addDays(self::URL_LIFETIME_DAYS));
     }
 
     /**

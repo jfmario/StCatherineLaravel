@@ -17,7 +17,7 @@ class GetMusicPdfLink implements Tool
 
     public function description(): string
     {
-        return 'Get a temporary link to the sheet music PDF of one music library piece. Find the piece\'s id in music_library_entries with query_site_data first. The link expires after '.MusicLibraryMedia::URL_LIFETIME_MINUTES.' minutes: always tell the user this, give the link exactly as returned, and call this tool again for a fresh link instead of repeating an earlier one.';
+        return 'Get a temporary link to the sheet music PDF of one music library piece. Find the piece\'s id in music_library_entries with query_site_data first. The link expires after '.MusicLibraryMedia::URL_LIFETIME_DAYS.' days: always tell the user this, give the link exactly as returned, and call this tool again for a fresh link instead of repeating an earlier one.';
     }
 
     public function handle(Request $request): string
@@ -35,7 +35,7 @@ class GetMusicPdfLink implements Tool
         return (string) json_encode([
             'name' => $entry->name,
             'pdf_url' => MusicLibraryMedia::url($entry->sheet_music_pdf_path),
-            'expires_in_minutes' => MusicLibraryMedia::URL_LIFETIME_MINUTES,
+            'expires_in_days' => MusicLibraryMedia::URL_LIFETIME_DAYS,
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 

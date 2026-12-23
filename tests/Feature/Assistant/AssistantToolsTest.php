@@ -62,7 +62,7 @@ test('the music PDF link is a signed link that says when it expires', function (
     expect($result)->toBe([
         'name' => $entry->name,
         'pdf_url' => 'https://signed.test/'.$entry->sheet_music_pdf_path,
-        'expires_in_minutes' => MusicLibraryMedia::URL_LIFETIME_MINUTES,
+        'expires_in_days' => MusicLibraryMedia::URL_LIFETIME_DAYS,
     ]);
 });
 
