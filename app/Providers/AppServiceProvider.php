@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Enums\RoleName;
 use App\Models\User;
 use App\Support\LiturgicalCalendar;
+use Aws\BedrockAgentCore\BedrockAgentCoreClient;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->registerWebSearchClient();
     }
 
     /**
@@ -31,6 +32,30 @@ class AppServiceProvider extends ServiceProvider
         $this->configureDefaults();
         $this->configureAuthorization();
         $this->shareLiturgicalColor();
+    }
+
+    /**
+     * Uses the same AWS credentials as the Bedrock provider, falling back to the
+     * SDK's default credential chain when no keys are configured.
+     */
+    protected function registerWebSearchClient(): void
+    {
+        $this->app->singleton(BedrockAgentCoreClient::class, function (): BedrockAgentCoreClient {
+            $bedrock = config('ai.providers.bedrock');
+
+            $credentials = filled($bedrock['access_key_id'] ?? null) ? ['credentials' => array_filter([
+                'key' => $bedrock['access_key_id'],
+                'secret' => $bedrock['secret_access_key'],
+                'token' => $bedrock['session_token'] ?? null,
+            ])] : [];
+
+            return new BedrockAgentCoreClient([
+                'region' => config('assistant.web_search.region'),
+                'version' => 'latest',
+                'http' => ['timeout' => 20],
+                ...$credentials,
+            ]);
+        });
     }
 
     /**

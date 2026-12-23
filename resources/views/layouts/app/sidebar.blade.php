@@ -15,6 +15,11 @@
                     <flux:sidebar.item icon="home" :href="route('dashboard')" :current="request()->routeIs('dashboard')" wire:navigate>
                         {{ __('Dashboard') }}
                     </flux:sidebar.item>
+                    @can(\App\Enums\PermissionName::UseAssistant->value)
+                        <flux:sidebar.item icon="chat-bubble-left-right" :href="route('admin.assistant')" :current="request()->routeIs('admin.assistant')" wire:navigate>
+                            {{ __('Parish Assistant') }}
+                        </flux:sidebar.item>
+                    @endcan
                 </flux:sidebar.group>
 
                 @if (auth()->user()->can(\App\Enums\PermissionName::InviteUser->value) || auth()->user()->can(\App\Enums\PermissionName::ManageTextLibrary->value) || auth()->user()->can(\App\Enums\PermissionName::ManageChoirBook->value) || auth()->user()->can(\App\Enums\PermissionName::ManageCongregationBooklet->value) || auth()->user()->can(\App\Enums\PermissionName::ManagePosts->value) || auth()->user()->can(\App\Enums\PermissionName::ManagePages->value) || auth()->user()->can(\App\Enums\PermissionName::ManageFoodPantry->value) || auth()->user()->hasRole(\App\Enums\RoleName::Admin->value))

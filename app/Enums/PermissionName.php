@@ -13,4 +13,5 @@ enum PermissionName: string
     case ManagePages = 'manage-pages';
     case ManageCalendar = 'manage-calendar';
     case ManageFoodPantry = 'manage-food-pantry';
+    case UseAssistant = 'use-assistant';
 }
