@@ -207,6 +207,26 @@ test('the manage permissions page lists the text library permission', function (
         ->assertSee(PermissionName::ManageTextLibrary->value, escape: false);
 });
 
+test('speaker and text components can use Person 1 and Person 2', function (Speaker $speaker, string $label) {
+    $entry = TextLibraryEntry::factory()->create();
+
+    entryEditor($entry)
+        ->call('toggle')
+        ->call('startInlineAdd', TextComponentType::SpeakerText->value, 0)
+        ->assertSee($label)
+        ->set('draft.text', 'A line')
+        ->set('draft.speaker', $speaker->value)
+        ->call('saveInlineAdd')
+        ->assertHasNoErrors()
+        ->assertSee($label)
+        ->assertSee('A line');
+
+    expect($entry->components()->firstOrFail()->speaker)->toBe($speaker);
+})->with([
+    'person 1' => [Speaker::Person1, 'Person 1'],
+    'person 2' => [Speaker::Person2, 'Person 2'],
+]);
+
 test('a component can be added inline between existing ones without the editor', function () {
     $entry = TextLibraryEntry::factory()->create();
     foreach (['A', 'B'] as $position => $text) {
