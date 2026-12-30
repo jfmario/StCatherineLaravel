@@ -127,6 +127,7 @@ class SiteDataCatalog
                 'type' => $this->values(ChoirBookPieceType::class),
                 'data' => "JSON. For text_library pieces data->>'text_library_entry_id'; for music_library pieces data->>'music_library_entry_id'; headers hold their own text.",
                 'toc_name' => 'Optional name in the table of contents',
+                'copies' => 'How many times this piece is printed in the compiled PDF',
             ], where: 'choir_book_id IN (SELECT id FROM choir_books)'),
 
             new SiteTable('congregation_booklets', 'Booklets the congregation follows during services.', [

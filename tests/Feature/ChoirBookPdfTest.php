@@ -179,7 +179,7 @@ test('a missing music pdf becomes a placeholder page instead of failing the book
 });
 
 test('text entries render speakers to the left followed by a colon', function () {
-    $entry = TextLibraryEntry::factory()->create(['name' => 'Litany']);
+    $entry = TextLibraryEntry::factory()->create(['name' => 'Litany', 'pdf_display_name' => null]);
     TextComponent::factory()->create([
         'text_library_entry_id' => $entry->id,
         'position' => 0,

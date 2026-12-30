@@ -219,6 +219,7 @@ test('managers can add header pieces', function () {
     expect($piece->data['title'])->toBe('Introduction');
     expect($piece->data['content'])->toBe('This is the intro text.');
     expect($piece->position)->toBe(1);
+    expect($piece->copies)->toBe(1);
 });
 
 test('managers can add text library pieces', function () {
