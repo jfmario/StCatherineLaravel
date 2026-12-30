@@ -29,6 +29,7 @@ class ChoirBookPieceFactory extends Factory
             'data' => ['title' => fake()->sentence(), 'content' => fake()->paragraph()],
             'page_preference' => fake()->optional()->randomElement(PagePreference::cases()),
             'exclude_from_toc' => false,
+            'copies' => 1,
         ];
     }
 

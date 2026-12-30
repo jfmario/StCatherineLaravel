@@ -53,6 +53,7 @@ new class extends Component {
     public string $pagePreference = '';
     public bool $excludeFromToc = false;
     public string $tocName = '';
+    public int $copies = 1;
     public int $insertAnchorPieceId = 0;
     public string $insertPlacement = 'end';
 
@@ -69,6 +70,7 @@ new class extends Component {
     public string $editPagePreference = '';
     public bool $editExcludeFromToc = false;
     public string $editTocName = '';
+    public int $editCopies = 1;
 
     /**
      * @return Collection<int, ChoirBookPiece>
@@ -317,6 +319,7 @@ new class extends Component {
             'pieceType' => ['required', 'string', 'in:header,text_library,music_library'],
             'pagePreference' => ['nullable', 'string', 'in:recto,verso'],
             'tocName' => ['nullable', 'string', 'max:255'],
+            'copies' => ['required', 'integer', 'min:1'],
         ];
 
         if ($this->pieceType === 'header') {
@@ -374,11 +377,12 @@ new class extends Component {
                 'page_preference' => filled($validated['pagePreference'] ?? null) ? $validated['pagePreference'] : null,
                 'exclude_from_toc' => $this->excludeFromToc,
                 'toc_name' => filled($validated['tocName'] ?? null) ? $validated['tocName'] : null,
+                'copies' => (int) $validated['copies'],
             ]);
         });
 
         unset($this->pieces, $this->insertAnchorPiece);
-        $this->reset('pieceType', 'headerTitle', 'headerContent', 'selectedLibraryBookId', 'selectedChapterId', 'textLibraryEntryId', 'musicLibraryEntryId', 'pageStart', 'pageEnd', 'pagePreference', 'excludeFromToc', 'tocName', 'insertAnchorPieceId', 'insertPlacement');
+        $this->reset('pieceType', 'headerTitle', 'headerContent', 'selectedLibraryBookId', 'selectedChapterId', 'textLibraryEntryId', 'musicLibraryEntryId', 'pageStart', 'pageEnd', 'pagePreference', 'excludeFromToc', 'tocName', 'copies', 'insertAnchorPieceId', 'insertPlacement');
 
         Flux::modal('add-piece-'.$this->choirBookId)->close();
         Flux::toast(variant: 'success', text: __('Piece added.'));
@@ -397,6 +401,7 @@ new class extends Component {
         $this->editPagePreference = $piece->page_preference?->value ?? '';
         $this->editExcludeFromToc = $piece->exclude_from_toc;
         $this->editTocName = $piece->toc_name ?? '';
+        $this->editCopies = $piece->copies;
 
         if ($piece->type === ChoirBookPieceType::Header) {
             $this->editHeaderTitle = $piece->data['title'] ?? '';
@@ -424,6 +429,7 @@ new class extends Component {
         $rules = [
             'editPagePreference' => ['nullable', 'string', 'in:recto,verso'],
             'editTocName' => ['nullable', 'string', 'max:255'],
+            'editCopies' => ['required', 'integer', 'min:1'],
         ];
 
         if ($this->editPieceType === 'header') {
@@ -464,6 +470,7 @@ new class extends Component {
             'page_preference' => filled($validated['editPagePreference'] ?? null) ? $validated['editPagePreference'] : null,
             'exclude_from_toc' => $this->editExcludeFromToc,
             'toc_name' => filled($validated['editTocName'] ?? null) ? $validated['editTocName'] : null,
+            'copies' => (int) $validated['editCopies'],
         ]);
 
         unset($this->pieces);
@@ -621,6 +628,9 @@ new class extends Component {
                                 <span class="opacity-70">(pp. {{ $piece->data['page_start'] ?? '?' }}-{{ $piece->data['page_end'] ?? '?' }})</span>
                             @endif
                         @endif
+                        @if ($piece->copies > 1)
+                            <span class="opacity-70">×{{ $piece->copies }}</span>
+                        @endif
                     </div>
                     <flux:dropdown>
                         <flux:button size="xs" variant="ghost" icon="plus" aria-label="Add piece near this one" />
@@ -680,6 +690,8 @@ new class extends Component {
                         </flux:select>
 
                         <flux:input wire:model="editTocName" label="TOC Name" description="Overrides the title shown in the table of contents." />
+
+                        <flux:input wire:model="editCopies" type="number" label="Copies" min="1" required description="Printed this many times. More than one copy occupies its own leaves so the piece can be borrowed from the binder." />
 
                         <flux:checkbox wire:model="editExcludeFromToc" label="Exclude from table of contents" />
 
@@ -758,6 +770,8 @@ new class extends Component {
                     </flux:select>
 
                     <flux:input wire:model="tocName" label="TOC Name" description="Overrides the title shown in the table of contents." />
+
+                    <flux:input wire:model="copies" type="number" label="Copies" min="1" required description="Printed this many times. More than one copy occupies its own leaves so the piece can be borrowed from the binder." />
 
                     <flux:checkbox wire:model="excludeFromToc" label="Exclude from table of contents" />
 

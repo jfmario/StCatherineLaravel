@@ -167,51 +167,28 @@ class ChoirBookPdf
 
         foreach ($pieces as $index => $piece) {
             $templates = $piece->type === ChoirBookPieceType::MusicLibrary ? $this->importMusicPages($mpdf, $piece) : null;
+            $copies = max(1, $piece->copies);
 
-            $pageBeforeAlignment = $mpdf->page;
-            $this->alignToPreference($mpdf, $piece->page_preference);
-
-            // The footer is rendered when a page closes, so a blank alignment page after imported
-            // sheet music needs the footer restored before it is closed by the next page.
-            if ($mpdf->page > $pageBeforeAlignment) {
-                $this->enableFooter($mpdf);
+            // Library copies are borrowed as whole leaves, so a repeated piece starts on a fresh leaf
+            // and never shares a sheet with the piece before it.
+            if ($copies > 1) {
+                $this->startNewLeaf($mpdf);
             }
 
-            if ($templates === null) {
-                $mpdf->AddPage();
-                $this->enableFooter($mpdf);
-                $starts[$index] = $mpdf->page - $pageOffset;
-                $mpdf->Bookmark($titles[$index]);
-                $mpdf->WriteHTML($this->html($piece, $texts, $titles[$index]), HTMLParserMode::HTML_BODY);
+            $this->alignWithFooter($mpdf, $piece->page_preference);
 
-                continue;
-            }
+            $copyStartsOnRecto = ($mpdf->page + 1) % 2 === 1;
 
-            foreach ($templates as $position => $template) {
-                $size = $mpdf->getTemplateSize($template);
-                $mpdf->AddPageByArray([
-                    'orientation' => $size['width'] > $size['height'] ? 'L' : 'P',
-                    'sheet-size' => [min($size['width'], $size['height']), max($size['width'], $size['height'])],
-                ]);
-
-                // mPDF writes the footer beneath page content, so imported pages (which often have an
-                // opaque background or a full-page raster) would hide it. Draw the number on top instead.
-                $mpdf->SetHTMLFooter('');
-
-                if ($position === 0) {
-                    $starts[$index] = $mpdf->page - $pageOffset;
-                    $mpdf->Bookmark($titles[$index]);
+            for ($copy = 1; $copy <= $copies; $copy++) {
+                if ($copy > 1) {
+                    $this->alignWithFooter($mpdf, $copyStartsOnRecto ? PagePreference::Recto : PagePreference::Verso);
                 }
 
-                $mpdf->useTemplate($template);
-                $mpdf->WriteFixedPosHTML(
-                    sprintf(self::PAGE_NUMBER_HTML, $mpdf->page - $pageOffset),
-                    0,
-                    $mpdf->h - self::PAGE_NUMBER_TOP_OFFSET_MM,
-                    $mpdf->w,
-                    5,
-                    'visible',
-                );
+                $this->writePiece($mpdf, $piece, $texts, $titles[$index], $templates, $starts, $index, $pageOffset, $copy === 1);
+
+                if ($copies > 1) {
+                    $this->finishLeaf($mpdf);
+                }
             }
         }
 
@@ -221,6 +198,113 @@ class ChoirBookPdf
     private function enableFooter(Mpdf $mpdf): void
     {
         $mpdf->SetHTMLFooter(sprintf(self::PAGE_NUMBER_HTML, '{PAGENO}'));
+    }
+
+    /**
+     * Align the next page to a recto/verso preference and restore the footer after any blank page.
+     */
+    private function alignWithFooter(Mpdf $mpdf, ?PagePreference $preference): void
+    {
+        $pageBeforeAlignment = $mpdf->page;
+        $this->alignToPreference($mpdf, $preference);
+
+        // The footer is rendered when a page closes, so a blank alignment page after imported
+        // sheet music needs the footer restored before it is closed by the next page.
+        if ($mpdf->page > $pageBeforeAlignment) {
+            $this->enableFooter($mpdf);
+        }
+    }
+
+    /**
+     * Start the next page on a new leaf. A leaf is a physical sheet: odd pages are recto, even pages verso.
+     */
+    private function startNewLeaf(Mpdf $mpdf): void
+    {
+        $pageBefore = $mpdf->page;
+
+        if (($mpdf->page + 1) % 2 === 0) {
+            $mpdf->AddPage();
+        }
+
+        if ($mpdf->page > $pageBefore) {
+            $this->enableFooter($mpdf);
+        }
+    }
+
+    /**
+     * Finish the current leaf with a blank verso when the last printed page is a recto.
+     */
+    private function finishLeaf(Mpdf $mpdf): void
+    {
+        $pageBefore = $mpdf->page;
+
+        if ($mpdf->page % 2 === 1) {
+            $mpdf->AddPage();
+        }
+
+        if ($mpdf->page > $pageBefore) {
+            $this->enableFooter($mpdf);
+        }
+    }
+
+    /**
+     * Write one copy of a piece. The contents page number and bookmark are recorded for the first copy only.
+     *
+     * @param  Collection<int, TextLibraryEntry>  $texts
+     * @param  list<mixed>|null  $templates
+     * @param  array<int, int>  $starts
+     */
+    private function writePiece(
+        Mpdf $mpdf,
+        ChoirBookPiece $piece,
+        Collection $texts,
+        string $title,
+        ?array $templates,
+        array &$starts,
+        int $index,
+        int $pageOffset,
+        bool $recordStart,
+    ): void {
+        if ($templates === null) {
+            $mpdf->AddPage();
+            $this->enableFooter($mpdf);
+
+            if ($recordStart) {
+                $starts[$index] = (int) ($mpdf->page - $pageOffset);
+                $mpdf->Bookmark($title);
+            }
+
+            $mpdf->WriteHTML($this->html($piece, $texts, $title), HTMLParserMode::HTML_BODY);
+
+            return;
+        }
+
+        foreach ($templates as $position => $template) {
+            $size = $mpdf->getTemplateSize($template);
+            $mpdf->AddPageByArray([
+                'orientation' => $size['width'] > $size['height'] ? 'L' : 'P',
+                'sheet-size' => [min($size['width'], $size['height']), max($size['width'], $size['height'])],
+            ]);
+
+            // mPDF writes the footer beneath page content, so imported pages (which often have an
+            // opaque background or a full-page raster) would hide it. Draw the number on top instead.
+            $mpdf->SetHTMLFooter('');
+
+            if ($recordStart && $position === 0) {
+                $starts[$index] = (int) ($mpdf->page - $pageOffset);
+                $mpdf->Bookmark($title);
+            }
+
+            $mpdf->useTemplate($template);
+            $mpdf->WriteFixedPosHTML(
+                sprintf(self::PAGE_NUMBER_HTML, $mpdf->page - $pageOffset),
+                0,
+                $mpdf->h - self::PAGE_NUMBER_TOP_OFFSET_MM,
+                $mpdf->w,
+                5,
+                'visible',
+            );
+        }
     }
 
     /**
